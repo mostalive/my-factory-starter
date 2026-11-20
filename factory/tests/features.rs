@@ -29,9 +29,9 @@ impl FactoryWorld {
         self.target.as_ref().unwrap().join(".factory/plan.md")
     }
 
-    fn ensure_factory_path(&self) -> std::io::Result<()> {
-        let factory = self.target.as_ref().unwrap().join(".factory");
-        return fs::create_dir(&factory);
+    fn ensure_plan_folder(&self) -> std::io::Result<()> {
+        let plan_folder = self.target.as_ref().unwrap().join(".factory");
+        return fs::create_dir(&plan_folder);
     }
 
     fn plan_contents(&self) -> std::io::Result<String> {
