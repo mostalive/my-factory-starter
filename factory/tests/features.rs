@@ -1,5 +1,5 @@
 use cucumber::{World as _, cli, given, when, then, writer, WriterExt as _};
-use std::{fs, io, process::{Command, Output}};
+use std::{fs, process::{Command, Output}};
 use tempfile::TempDir;
 
 #[path = "support/planning.rs"]
@@ -31,38 +31,36 @@ impl FactoryWorld {
 
     fn ensure_plan_folder(&self) -> std::io::Result<()> {
         let plan_folder = self.target.as_ref().unwrap().join(".factory");
-        return fs::create_dir(&plan_folder);
+        fs::create_dir(&plan_folder)
     }
 
     fn plan_contents(&self) -> std::io::Result<String> {
-        return fs::read_to_string(self.plan_path());
+        fs::read_to_string(self.plan_path())
     }
 }
 #[given("a copy of the factory")]
-fn copy_factory(world: &mut FactoryWorld) -> io::Result<()> {
-    let workspace = tempfile::tempdir()?;
+fn copy_factory(world: &mut FactoryWorld) {
+    let workspace = tempfile::tempdir().expect("cannot create a workspace");
 
     fs::copy(
         env!("CARGO_BIN_EXE_factory"),
         workspace.path().join("factory"),
-    )?;
+    )
+    .expect("cannot copy the factory binary");
 
     world.workspace = Some(workspace);
-    Ok(())
 }
 
 #[given("no plan")]
 #[then("there is no plan")]
-fn no_plan(world: &mut FactoryWorld ) -> io::Result<()> {
+fn no_plan(world: &mut FactoryWorld) {
     let plan = world.target.as_ref().unwrap().join(".factory/plan.md");
 
     assert!(!plan.exists(), "expected no plan at {}", plan.display());
-    Ok(())
 }
 
 #[when("the factory runs one pass")]
-fn factory_runs_one_pass(world: &mut FactoryWorld) -> io::Result<()> {
-
+fn factory_runs_one_pass(world: &mut FactoryWorld) {
     let mut command = Command::new(world.root().join("factory"));
     command.env("PATH", format!("{}:{}", world.root().display(),
                                 std::env::var("PATH").unwrap_or_default()));
@@ -74,12 +72,11 @@ fn factory_runs_one_pass(world: &mut FactoryWorld) -> io::Result<()> {
     if let Some(target) = &world.target {
         command.arg("--target").arg(target);
     }
-    world.output = Some(command.output()?);
-   Ok(())
+    world.output = Some(command.output().expect("cannot run the factory"));
 }
 
 #[then("no agent has been called")]
-fn no_agent_has_been_called(world: &mut FactoryWorld) -> io::Result<()> {
+fn no_agent_has_been_called(world: &mut FactoryWorld) {
     let calls = world.agent_calls();
     let log = fs::read_to_string(&calls).unwrap_or_default();
 
@@ -87,39 +84,37 @@ fn no_agent_has_been_called(world: &mut FactoryWorld) -> io::Result<()> {
         log.is_empty(),
         "expected the agent never to be called, but it was called:\n{log}"
     );
-    Ok(())
 }
 
 #[given("a new target")]
-fn new_target(world: &mut FactoryWorld) -> io::Result<()> {
+fn new_target(world: &mut FactoryWorld) {
     let target = world.root().join("target");
 
-    fs::create_dir(&target)?;
+    fs::create_dir(&target).expect("cannot create the target");
     world.target = Some(target);
-    Ok(())
 }
 
 #[given("a seed describing a game of Tetris")]
-fn create_seed(world: &mut FactoryWorld) -> io::Result<()> {
+fn create_seed(world: &mut FactoryWorld) {
     let seed = world.root().join("seed.md");
 
-    fs::write(&seed, "Build a game of tetris in the terminal.\n")?;
+    fs::write(&seed, "Build a game of tetris in the terminal.\n")
+        .expect("cannot write the seed");
     world.seed = Some(seed);
-    Ok(())
 }
 
 
 #[given("the agent plans the tasks alpha and beta, and does one task a pass")]
-fn prepare_agent(world: &mut FactoryWorld) -> io::Result<()> {
+fn prepare_agent(world: &mut FactoryWorld) {
     use std::os::unix::fs::PermissionsExt;
 
     let pi = world.root().join("pi");
     let script = include_str!("fixtures/pi.sh")
         .replace("@CALLS@", &world.agent_calls().display().to_string());
 
-    fs::write(&pi, script)?;
-    fs::set_permissions(&pi, fs::Permissions::from_mode(0o755))?;
-    Ok(())
+    fs::write(&pi, script).expect("cannot write the agent stub");
+    fs::set_permissions(&pi, fs::Permissions::from_mode(0o755))
+        .expect("cannot make the agent stub executable");
 }
 
 #[tokio::main]
