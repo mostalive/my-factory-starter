@@ -12,44 +12,89 @@ fn no_seed_is_chosen(world: &mut FactoryWorld) {
     world.seed = None;
 }
 
-const THREE_TASK_PLAN: &str = "- [ ] task 1\n- [ ] task 2\n- [ ] task 3";
+const THREE_TASK_PLAN: &str = "- [ ] alpha\n- [ ] beta\n- [ ] gamma";
+const FIRST_TASK_DONE_PLAN: &str = "- [x] alpha\n- [ ] beta\n- [ ] gamma";
 
 #[given("a plan with three tasks, none of them done")]
 fn a_plan_with_three_tasks_none_done(world: &mut FactoryWorld) {
+    write_plan(world, THREE_TASK_PLAN);
+}
+
+#[given("a plan whose first task is done")]
+fn a_plan_whose_first_task_is_done(world: &mut FactoryWorld) {
+    write_plan(world, FIRST_TASK_DONE_PLAN);
+}
+
+fn write_plan(world: &FactoryWorld, plan: &str) {
     world.ensure_plan_folder().expect("cannot create .factory");
-    fs::write(world.plan_path(), THREE_TASK_PLAN).expect("cannot write the plan");
+    fs::write(world.plan_path(), plan).expect("cannot write the plan");
 }
 
 #[then("there is a plan")]
 fn a_plan(world: &mut FactoryWorld) {
     let plan = world.plan_path();
-
     assert!(plan.exists(), "expected plan at {}", plan.display());
+}
+
+#[then("the plan is .factory/plan.md in the target")]
+fn plan_is_in_the_target(world: &mut FactoryWorld) {
+    let plan = world.plan_path();
+    assert!(plan.exists(), "expected plan in the target at {}", plan.display());
+}
+
+
+#[then ("there is no plan in the factory's folder")]
+fn there_is_no_plan_in_the_factorys_folder(world: &mut FactoryWorld) {
+    let plan = world.root().join(".factory/plan.md");
+    assert!(!plan.exists(), "expected no plan at {}", plan.display());
+}
+
+#[then("the plan shows the first task as done")]
+fn plan_shows_first_task_as_done(world: &mut FactoryWorld) {
+    let contents = world.plan_contents().expect("cannot read the plan");
+    let tasks = tasks_in(&contents);
+    let first = tasks.first().expect("expected at least one task in the plan");
+
+    assert_eq!(
+        first.state,
+        TaskState::Done,
+        "expected the first task to be done, but got: {tasks:?}"
+    );
+}
+
+#[then("the plan shows the first two tasks as done")]
+fn plan_shows_the_first_two_tasks_as_done(world: &mut FactoryWorld) {
+    let contents = world.plan_contents().expect("cannot read the plan");
+    let tasks = tasks_in(&contents);
+
+    assert!(
+        tasks.len() >= 2,
+        "expected at least two tasks, but got: {tasks:?}"
+    );
+    assert!(
+        tasks[..2].iter().all(|task| task.state == TaskState::Done),
+        "expected the first two tasks to be done, but got: {tasks:?}"
+    );
 }
 
 #[then("the plan shows every task as not done")]
 fn plan_shows_every_task_as_not_done(world: &mut FactoryWorld) {
-    let plan = world.plan_path();
     let contents = world.plan_contents().expect("cannot read the plan");
-    let tasks: Vec<&str> = contents
+    let lines: Vec<&str> = contents
         .lines()
         .filter(|line| !line.trim().is_empty())
         .collect();
+    let tasks = tasks_in(&contents);
 
-    assert!(
-        !tasks.is_empty(),
-        "expected at least one task in {}",
-        plan.display()
+    assert!(!tasks.is_empty(), "expected at least one task in the plan");
+    assert_eq!(
+        tasks.len(),
+        lines.len(),
+        "expected every non-empty line to be a task, but got:\n{contents}"
     );
-    let non_tasks: Vec<&str> = tasks
-        .into_iter()
-        .filter(|line| !line.contains("- [ ]"))
-        .collect();
-
     assert!(
-        non_tasks.is_empty(),
-        "expected all non-empty lines to be not done tasks '- [ ]', but got: {} ",
-        plan.display()
+        tasks.iter().all(|task| task.state == TaskState::NotStarted),
+        "expected every task to be not done, but got: {tasks:?}"
     );
 }
 
@@ -91,10 +136,53 @@ fn committed_plan_matches_plan_on_disk(world: &mut FactoryWorld) {
 
 #[then("the plan still has those three tasks")]
 fn plan_still_has_three_tasks(world: &mut FactoryWorld) {
-    assert_eq!(
-        world.plan_contents().expect("cannot read the plan"),
-        THREE_TASK_PLAN
-    );
+    let contents = world.plan_contents().expect("cannot read the plan");
+
+    assert_eq!(names_in(&contents), names_in(THREE_TASK_PLAN));
+}
+
+/// Where the agent has got to with a task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TaskState {
+    NotStarted, // - [ ]
+    Started,    // - [-]
+    Done,       // - [x]
+}
+
+/// One line of a plan.
+#[derive(Debug, PartialEq, Eq)]
+struct Task<'a> {
+    name: &'a str,
+    state: TaskState,
+}
+
+impl<'a> Task<'a> {
+    fn parse(line: &'a str) -> Option<Self> {
+        let (marker, name) = line.trim_start().strip_prefix("- [")?.split_once(']')?;
+        let state = match marker {
+            " " => TaskState::NotStarted,
+            "-" => TaskState::Started,
+            "x" | "X" => TaskState::Done,
+            _ => return None,
+        };
+
+        Some(Self {
+            name: name.trim(),
+            state,
+        })
+    }
+}
+
+/// The plan's tasks, ignoring lines that are not tasks.
+fn tasks_in(plan: &str) -> Vec<Task<'_>> {
+    plan.lines().filter_map(Task::parse).collect()
+}
+
+fn names_in(plan: &str) -> Vec<&str> {
+    tasks_in(plan)
+        .into_iter()
+        .map(|task| task.name)
+        .collect()
 }
 
 #[then("the target has no uncommitted changes")]
