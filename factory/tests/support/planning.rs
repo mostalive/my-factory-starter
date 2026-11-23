@@ -100,14 +100,22 @@ fn plan_shows_every_task_as_not_done(world: &mut FactoryWorld) {
 
 #[then("there are no new work commits")]
 fn no_new_work_commits(world: &mut FactoryWorld) {
-    let work: Vec<String> = changed_files(world)
-        .into_iter()
-        .filter(|path| path != ".factory/plan.md")
-        .collect();
+    let work = work_commits(world);
 
     assert!(
         work.is_empty(),
         "expected no work commits, but found: {work:?}"
+    );
+}
+
+#[then("there is one new work commit")]
+fn there_is_one_new_work_commit(world: &mut FactoryWorld) {
+    let work = work_commits(world);
+
+    assert_eq!(
+        work.len(),
+        1,
+        "expected one new work commit, but found: {work:?}"
     );
 }
 
@@ -214,20 +222,41 @@ fn reports_no_seed(world: &mut FactoryWorld) {
     );
 }
 
-fn changed_files(world: &FactoryWorld) -> Vec<String> {
+/// The files each commit in the target changed, newest first.
+fn commits(world: &FactoryWorld) -> Vec<Vec<String>> {
     let target = world.target.as_ref().unwrap();
     let out = Command::new("git")
         .current_dir(target)
-        .args(["log", "--format=", "--name-only"])
+        .args(["log", "--format=%H", "--name-only"])
         .output()
         .expect("git did not run");
     if !out.status.success() {
         return Vec::new(); // no repository yet, so no commits
     }
+
     String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|line| !line.is_empty())
-        .map(str::to_string)
+        .split("\n\n")
+        .map(|commit| {
+            commit
+                .lines()
+                .skip(1) // the hash
+                .filter(|line| !line.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .filter(|files: &Vec<String>| !files.is_empty())
+        .collect()
+}
+
+/// Commits that changed something besides the plan.
+fn work_commits(world: &FactoryWorld) -> Vec<Vec<String>> {
+    commits(world)
+        .into_iter()
+        .filter(|files| {
+            files
+                .iter()
+                .any(|path| !path.ends_with(".factory/plan.md"))
+        })
         .collect()
 }
 
