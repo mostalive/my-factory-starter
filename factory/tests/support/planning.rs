@@ -271,16 +271,17 @@ fn commits(world: &FactoryWorld) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Commits that changed something besides the plan.
+/// Commits that changed something besides the target's run state.
 fn work_commits(world: &FactoryWorld) -> Vec<Vec<String>> {
     commits(world)
         .into_iter()
-        .filter(|files| {
-            files
-                .iter()
-                .any(|path| !path.ends_with(".factory/plan.md"))
-        })
+        .filter(|files| !files.iter().all(|path| is_run_state(path)))
         .collect()
+}
+
+/// The plan and the rest of `.factory/` are run state, not work.
+fn is_run_state(path: &str) -> bool {
+    path.split('/').any(|part| part == ".factory")
 }
 
 fn status(repo: &Path) -> Vec<u8> {

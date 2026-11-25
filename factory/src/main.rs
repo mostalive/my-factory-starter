@@ -1,4 +1,5 @@
 use clap::Parser;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -20,9 +21,22 @@ fn main() -> std::io::Result<()> {
 
     Command::new("pi").current_dir(&args.target).status()?;
 
+    prepare_run_state(&args.target)?;
     ensure_repo(&args.target)?;
     commit_pass(&args.target)?;
 
+    Ok(())
+}
+
+/// Keeps the target's run state out of its commits.
+fn prepare_run_state(target: &Path) -> std::io::Result<()> {
+    let run_state = target.join(".factory");
+    fs::create_dir_all(&run_state)?;
+
+    let ignore = run_state.join(".gitignore");
+    if !ignore.exists() {
+        fs::write(&ignore, "sessions/\n")?;
+    }
     Ok(())
 }
 
