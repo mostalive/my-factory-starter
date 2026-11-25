@@ -25,3 +25,6 @@ factory/stats/flow.svg
 
 # Neovim log files
 .nvimlog
+
+# macOS folder metadata
+.DS_Store
