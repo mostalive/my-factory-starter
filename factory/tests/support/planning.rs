@@ -88,6 +88,30 @@ fn plan_shows_the_first_two_tasks_as_done(world: &mut FactoryWorld) {
     );
 }
 
+#[given("the agent keeps its plan in prose")]
+fn the_agent_keeps_its_plan_in_prose(world: &mut FactoryWorld) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let pi = world.root().join("pi");
+    let script = include_str!("../fixtures/pi-prose.sh")
+        .replace("@CALLS@", &world.agent_calls().display().to_string());
+
+    fs::write(&pi, script).expect("cannot write the agent");
+    fs::set_permissions(&pi, fs::Permissions::from_mode(0o755)).expect("cannot run the agent");
+}
+
+#[then("the work for alpha and beta has been committed")]
+fn the_work_for_alpha_and_beta_has_been_committed(world: &mut FactoryWorld) {
+    let changed: Vec<String> = work_commits(world).into_iter().flatten().collect();
+
+    for task in ["alpha", "beta"] {
+        assert!(
+            changed.iter().any(|path| path.ends_with(&format!("{task}.txt"))),
+            "expected the work for {task} to be committed, but found: {changed:?}"
+        );
+    }
+}
+
 #[then("the plan shows every task as done")]
 fn plan_shows_every_task_as_done(world: &mut FactoryWorld) {
     let contents = world.plan_contents().expect("cannot read the plan");
