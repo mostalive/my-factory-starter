@@ -61,9 +61,24 @@ fn no_plan(world: &mut FactoryWorld) {
 
 #[when("the factory runs one pass")]
 fn factory_runs_one_pass(world: &mut FactoryWorld) {
+    run_factory(world, &[]);
+}
+
+#[when("the factory runs to completion")]
+fn factory_runs_to_completion(world: &mut FactoryWorld) {
+    run_factory(world, &["--all"]);
+}
+
+fn run_factory(world: &mut FactoryWorld, extra: &[&str]) {
     let mut command = Command::new(world.root().join("factory"));
-    command.env("PATH", format!("{}:{}", world.root().display(),
-                                std::env::var("PATH").unwrap_or_default()));
+    command.env(
+        "PATH",
+        format!(
+            "{}:{}",
+            world.root().display(),
+            std::env::var("PATH").unwrap_or_default()
+        ),
+    );
     command.current_dir(world.root());
 
     if let Some(seed) = &world.seed {
@@ -72,6 +87,8 @@ fn factory_runs_one_pass(world: &mut FactoryWorld) {
     if let Some(target) = &world.target {
         command.arg("--target").arg(target);
     }
+    command.args(extra);
+
     world.output = Some(command.output().expect("cannot run the factory"));
 }
 

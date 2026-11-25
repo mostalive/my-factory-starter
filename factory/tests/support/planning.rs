@@ -62,6 +62,17 @@ fn plan_shows_first_task_as_done(world: &mut FactoryWorld) {
     );
 }
 
+#[then("there are three new work commits")]
+fn there_are_three_new_work_commits(world: &mut FactoryWorld) {
+    let work = work_commits(world);
+
+    assert_eq!(
+        work.len(),
+        3,
+        "expected three new work commits, but found: {work:?}"
+    );
+}
+
 #[then("the plan shows the first two tasks as done")]
 fn plan_shows_the_first_two_tasks_as_done(world: &mut FactoryWorld) {
     let contents = world.plan_contents().expect("cannot read the plan");
@@ -74,6 +85,18 @@ fn plan_shows_the_first_two_tasks_as_done(world: &mut FactoryWorld) {
     assert!(
         tasks[..2].iter().all(|task| task.state == TaskState::Done),
         "expected the first two tasks to be done, but got: {tasks:?}"
+    );
+}
+
+#[then("the plan shows every task as done")]
+fn plan_shows_every_task_as_done(world: &mut FactoryWorld) {
+    let contents = world.plan_contents().expect("cannot read the plan");
+    let tasks = tasks_in(&contents);
+
+    assert!(!tasks.is_empty(), "expected at least one task in the plan");
+    assert!(
+        tasks.iter().all(|task| task.state == TaskState::Done),
+        "expected every task to be done, but got: {tasks:?}"
     );
 }
 
