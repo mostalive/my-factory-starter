@@ -2,6 +2,8 @@ use cucumber::{World as _, cli, given, when, then, writer, WriterExt as _};
 use std::{fs, process::{Command, Output}};
 use tempfile::TempDir;
 
+#[path = "support/orchestration.rs"]
+mod orchestration;
 #[path = "support/planning.rs"]
 mod planning;
 #[path = "support/stats.rs"]

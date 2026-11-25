@@ -198,7 +198,7 @@ fn plan_still_has_three_tasks(world: &mut FactoryWorld) {
 
 /// Where the agent has got to with a task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TaskState {
+pub(crate) enum TaskState {
     NotStarted, // - [ ]
     Started,    // - [-]
     Done,       // - [x]
@@ -206,9 +206,9 @@ enum TaskState {
 
 /// One line of a plan.
 #[derive(Debug, PartialEq, Eq)]
-struct Task<'a> {
-    name: &'a str,
-    state: TaskState,
+pub(crate) struct Task<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) state: TaskState,
 }
 
 impl<'a> Task<'a> {
@@ -229,7 +229,7 @@ impl<'a> Task<'a> {
 }
 
 /// The plan's tasks, ignoring lines that are not tasks.
-fn tasks_in(plan: &str) -> Vec<Task<'_>> {
+pub(crate) fn tasks_in(plan: &str) -> Vec<Task<'_>> {
     plan.lines().filter_map(Task::parse).collect()
 }
 
