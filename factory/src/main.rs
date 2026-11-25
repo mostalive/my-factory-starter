@@ -9,6 +9,9 @@ struct Args {
     seed: PathBuf,
     #[arg(long)]
     target: PathBuf,
+    /// Keep going until the agent's result says the plan is complete.
+    #[arg(long)]
+    all: bool,
 }
 
 fn main() -> std::io::Result<()> {
@@ -19,11 +22,20 @@ fn main() -> std::io::Result<()> {
         std::process::exit(1);
     }
 
-    Command::new("pi").current_dir(&args.target).status()?;
+    let seed = std::path::absolute(&args.seed)?;
+    let target = std::path::absolute(&args.target)?;
 
-    prepare_run_state(&args.target)?;
-    ensure_repo(&args.target)?;
-    commit_pass(&args.target)?;
+    prepare_run_state(&target)?;
+    ensure_repo(&target)?;
+
+    loop {
+        let answer = agent(&seed, &target)?;
+        commit_pass(&target)?;
+
+        if !args.all || answer.complete != Some(false) {
+            break;
+        }
+    }
 
     Ok(())
 }
@@ -71,6 +83,82 @@ fn commit_pass(target: &Path) -> std::io::Result<()> {
         return Err(failure("git commit", target, &commit));
     }
     Ok(())
+}
+
+/// One call to the coding agent, answered with text plus its result.
+fn agent(seed: &Path, target: &Path) -> std::io::Result<Answer> {
+    let plan = target.join(".factory/plan.md");
+    let sessions = target.join(".factory/sessions");
+
+    let output = Command::new("pi")
+        .args(["--mode", "json", "--session-dir"])
+        .arg(&sessions)
+        .arg(prompt(seed, &plan))
+        .current_dir(target)
+        .output()?;
+
+    Ok(Answer::from_events(&output.stdout))
+}
+
+fn prompt(seed: &Path, plan: &Path) -> String {
+    format!(
+        "Work in this folder.\n\
+         \n\
+         The seed is {seed}.\n\
+         The plan is {plan}.\n\
+         \n\
+         If there is no plan, write one: break the seed into a few tasks, one per line, as `- [ ] task`.\n\
+         Otherwise pick the first task that is not done, implement it for real, and mark it done in the plan.\n\
+         \n\
+         Answer with a result: a line of JSON with the field \"complete\", true when no task is left.\n",
+        seed = seed.display(),
+        plan = plan.display(),
+    )
+}
+
+/// What the factory needs from the agent's answer.
+struct Answer {
+    complete: Option<bool>,
+}
+
+impl Answer {
+    /// The answer is the final assistant message in the event stream; its
+    /// result is the last line that parses as JSON.
+    fn from_events(stdout: &[u8]) -> Self {
+        let mut answer = String::new();
+
+        for line in stdout.split(|byte| *byte == b'\n') {
+            let Ok(event) = serde_json::from_slice::<serde_json::Value>(line) else {
+                continue;
+            };
+            let message = &event["message"];
+            if event["type"] != "message_end" || message["role"] != "assistant" {
+                continue;
+            }
+            answer = text_in(&message["content"]);
+        }
+
+        Self {
+            complete: complete_in(&answer),
+        }
+    }
+}
+
+fn text_in(content: &serde_json::Value) -> String {
+    content.as_array().map_or_else(String::new, |blocks| {
+        blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
+}
+
+fn complete_in(answer: &str) -> Option<bool> {
+    answer.lines().rev().find_map(|line| {
+        let result: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+        result.get("complete")?.as_bool()
+    })
 }
 
 fn git(target: &Path, args: &[&str]) -> std::io::Result<Output> {

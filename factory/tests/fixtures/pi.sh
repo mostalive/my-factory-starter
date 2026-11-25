@@ -3,6 +3,12 @@ set -eu
 
 printf 'called: %s\n' "$*" >> '@CALLS@'
 
+# pi --mode json writes JSONL events; the answer is the final assistant text.
+answer() {
+    printf '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"%s"}]}}\n' \
+        "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+}
+
 if [ ! -f .factory/plan.md ]; then
     mkdir -p .factory
     cat > .factory/plan.md <<'EOF'
@@ -10,12 +16,11 @@ if [ ! -f .factory/plan.md ]; then
 - [ ] beta
 EOF
 
-    printf '{"complete":false}\n'
+    answer '{"complete":false}'
     exit 0
 fi
 
-
-for task in alpha beta; do
+for task in alpha beta gamma; do
     if grep -qF -- "- [ ] $task" .factory/plan.md; then
         printf 'work for %s\n' "$task" > "$task.txt"
 
@@ -23,9 +28,9 @@ for task in alpha beta; do
             .factory/plan.md > .factory/plan.tmp
         mv .factory/plan.tmp .factory/plan.md
 
-        printf '{"complete":false,"task":"%s"}\n' "$task"
+        answer "{\"complete\":false,\"task\":\"$task\"}"
         exit 0
     fi
 done
 
-printf '{"complete":true}\n'
+answer '{"complete":true}'
