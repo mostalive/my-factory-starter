@@ -1,6 +1,6 @@
 use clap::Parser;
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
 #[derive(Parser)]
 struct Args {
@@ -13,7 +13,6 @@ struct Args {
 fn main() -> std::io::Result<()> {
     let args = Args::parse();
 
-    // check_seed(&args.seed)
     if !args.seed.exists() {
         eprintln!("seed file does not exist: {}", args.seed.display());
         std::process::exit(1);
@@ -21,36 +20,53 @@ fn main() -> std::io::Result<()> {
 
     Command::new("pi").current_dir(&args.target).status()?;
 
-    // ensure_repo(&args.target)
-    let in_repo = Command::new("git")
-        .args(["rev-parse", "--git-dir"])
-        .current_dir(&args.target)
-        .status()?
-        .success();
+    ensure_repo(&args.target)?;
+    commit_pass(&args.target)?;
 
-    let target = &args.target;
-    if !in_repo {
-        Command::new("git")
-            .arg("init")
-            .current_dir(target)
-            .status()?;
-
-
-        Command::new("git")
-            .args(["add", ".factory/plan.md"])
-            .current_dir(target)
-            .status()?;
-
-        Command::new("git")
-            .args(["commit", "-m", "Initial factory plan committed"])
-            .current_dir(target)
-            .status()?;
-    }
-
-    //TODO commit_changed_plan(&args.plan)
-
-    
     Ok(())
 }
 
+/// Uses the Git repository containing the target, initializing one in the
+/// target only when no repository contains it.
+fn ensure_repo(target: &Path) -> std::io::Result<()> {
+    if git(target, &["rev-parse", "--git-dir"])?.status.success() {
+        return Ok(());
+    }
 
+    let init = git(target, &["init"])?;
+    if !init.status.success() {
+        return Err(failure("git init", target, &init));
+    }
+    Ok(())
+}
+
+/// Commits what the pass changed in the target, if anything.
+fn commit_pass(target: &Path) -> std::io::Result<()> {
+    let added = git(target, &["add", "-A", "--", "."])?;
+    if !added.status.success() {
+        return Err(failure("git add", target, &added));
+    }
+
+    // Nothing to do when the pass changed nothing.
+    if git(target, &["diff", "--cached", "--quiet"])?.status.success() {
+        return Ok(());
+    }
+
+    let commit = git(target, &["commit", "-m", "factory: one pass"])?;
+    if !commit.status.success() {
+        return Err(failure("git commit", target, &commit));
+    }
+    Ok(())
+}
+
+fn git(target: &Path, args: &[&str]) -> std::io::Result<Output> {
+    Command::new("git").args(args).current_dir(target).output()
+}
+
+fn failure(what: &str, target: &Path, output: &Output) -> std::io::Error {
+    std::io::Error::other(format!(
+        "{what} failed in {}: {}",
+        target.display(),
+        String::from_utf8_lossy(&output.stderr).trim()
+    ))
+}
