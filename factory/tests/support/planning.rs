@@ -270,7 +270,7 @@ fn reports_no_seed(world: &mut FactoryWorld) {
 }
 
 /// The files each commit in the target changed, newest first.
-fn commits(world: &FactoryWorld) -> Vec<Vec<String>> {
+pub(crate) fn commits(world: &FactoryWorld) -> Vec<Vec<String>> {
     let target = world.target.as_ref().unwrap();
     let out = Command::new("git")
         .current_dir(target)

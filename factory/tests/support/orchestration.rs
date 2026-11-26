@@ -1,10 +1,39 @@
 //! Steps for `orchestration.feature`: what a pass is and when the factory
 //! stops.
 
-use cucumber::then;
+use std::fs;
 
-use crate::planning::{tasks_in, work_commits, TaskState};
+use cucumber::{given, then};
+
+use crate::planning::{commits, tasks_in, work_commits, TaskState};
 use crate::FactoryWorld;
+
+const EVERY_TASK_DONE_PLAN: &str = "- [x] alpha\n- [x] beta";
+
+#[given("a plan in which every task is done")]
+fn a_plan_in_which_every_task_is_done(world: &mut FactoryWorld) {
+    world.ensure_plan_folder().expect("cannot create .factory");
+    fs::write(world.plan_path(), EVERY_TASK_DONE_PLAN).expect("cannot write the plan");
+}
+
+#[then("the agent has been called once")]
+fn the_agent_has_been_called_once(world: &mut FactoryWorld) {
+    let log = fs::read_to_string(world.agent_calls()).unwrap_or_default();
+    // Each call logs "called:" plus the multi-line prompt, so count the prefix.
+    let calls = log.matches("called:").count();
+
+    assert_eq!(
+        calls, 1,
+        "expected the agent to be called once, but it was called {calls} times:\n{log}"
+    );
+}
+
+#[then("there are no new commits")]
+fn there_are_no_new_commits(world: &mut FactoryWorld) {
+    let all = commits(world);
+
+    assert!(all.is_empty(), "expected no commits, but found: {all:?}");
+}
 
 #[then("the plan shows the other two as not done")]
 fn the_plan_shows_the_other_two_tasks_as_not_done(world: &mut FactoryWorld) {
