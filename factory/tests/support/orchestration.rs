@@ -3,7 +3,7 @@
 
 use cucumber::then;
 
-use crate::planning::{tasks_in, TaskState};
+use crate::planning::{tasks_in, work_commits, TaskState};
 use crate::FactoryWorld;
 
 #[then("the plan shows the other two as not done")]
@@ -18,6 +18,27 @@ fn the_plan_shows_the_other_two_tasks_as_not_done(world: &mut FactoryWorld) {
     assert!(
         tasks[1..].iter().all(|task| task.state == TaskState::NotStarted),
         "expected the other two tasks not to be done, but got: {tasks:?}"
+    );
+}
+
+#[then("it contains the work for the first task")]
+fn it_contains_the_work_for_the_first_task(world: &mut FactoryWorld) {
+    contains_work(world, "alpha");
+}
+
+#[then("it contains the work for the second task")]
+fn it_contains_the_work_for_the_second_task(world: &mut FactoryWorld) {
+    contains_work(world, "beta");
+}
+
+/// The committed work names the task's file.
+fn contains_work(world: &FactoryWorld, task: &str) {
+    let committed: Vec<String> = work_commits(world).into_iter().flatten().collect();
+    let work = format!("{task}.txt");
+
+    assert!(
+        committed.iter().any(|path| path.ends_with(&work)),
+        "expected the work commit to contain {work}, but found: {committed:?}"
     );
 }
 

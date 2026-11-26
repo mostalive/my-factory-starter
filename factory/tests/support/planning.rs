@@ -296,7 +296,7 @@ fn commits(world: &FactoryWorld) -> Vec<Vec<String>> {
 }
 
 /// Commits that changed something besides the target's run state.
-fn work_commits(world: &FactoryWorld) -> Vec<Vec<String>> {
+pub(crate) fn work_commits(world: &FactoryWorld) -> Vec<Vec<String>> {
     commits(world)
         .into_iter()
         .filter(|files| !files.iter().all(|path| is_run_state(path)))
