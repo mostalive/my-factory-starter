@@ -12,7 +12,7 @@ FACTORY := factory
 CARGO   := cargo test --manifest-path $(FACTORY)/Cargo.toml --test features
 
 # The example you're working on. Update as you make progress.
-FOCUS ?= Every task is already done
+FOCUS ?= Finished work is not redone
 
 .PHONY: test focus real flow
 
