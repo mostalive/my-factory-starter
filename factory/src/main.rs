@@ -28,17 +28,23 @@ fn main() -> std::io::Result<()> {
     prepare_run_state(&target)?;
     ensure_repo(&target)?;
 
-    loop {
-        let answer = agent(&seed, &target)?;
-        commit_pass(&target)?;
-
-        let single_pass_run = !args.all;
-        let plan_complete = !answer.tasks_remain();
-        if single_pass_run || plan_complete {
-            break;
-        }
+    if args.all {
+        finish_plan(&seed, &target)?;
+    } else {
+        run_pass(&seed, &target)?;
     }
 
+    Ok(())
+}
+
+fn run_pass(seed: &Path, target: &Path) -> std::io::Result<Answer> {
+    let answer = agent(seed, target)?;
+    commit_pass(target)?;
+    Ok(answer)
+}
+
+fn finish_plan(seed: &Path, target: &Path) -> std::io::Result<()> {
+    while run_pass(seed, target)?.tasks_remain() {}
     Ok(())
 }
 
