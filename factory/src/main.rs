@@ -32,7 +32,9 @@ fn main() -> std::io::Result<()> {
         let answer = agent(&seed, &target)?;
         commit_pass(&target)?;
 
-        if !args.all || answer.complete != Some(false) {
+        let single_pass_run = !args.all;
+        let plan_complete = !answer.tasks_remain();
+        if single_pass_run || plan_complete {
             break;
         }
     }
@@ -122,6 +124,13 @@ struct Answer {
 }
 
 impl Answer {
+    /// Whether the agent's answer says the plan still has work in it. A missing
+    /// or unreadable `complete` field counts as finished, so a confused agent
+    /// cannot keep the factory running forever.
+    fn tasks_remain(&self) -> bool {
+        self.complete == Some(false)
+    }
+
     /// The answer is the final assistant message in the event stream; its
     /// result is the last line that parses as JSON.
     fn from_events(stdout: &[u8]) -> Self {
