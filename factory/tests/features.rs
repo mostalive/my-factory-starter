@@ -139,11 +139,14 @@ fn create_seed(world: &mut FactoryWorld) {
 
 #[given("the agent plans the tasks alpha and beta, and does one task a pass")]
 fn prepare_agent(world: &mut FactoryWorld) {
+    install_pi(world, include_str!("fixtures/pi.sh"));
+}
+
+fn install_pi(world: &FactoryWorld, script: &str) {
     use std::os::unix::fs::PermissionsExt;
 
     let pi = world.root().join("pi");
-    let script = include_str!("fixtures/pi.sh")
-        .replace("@CALLS@", &world.agent_calls().display().to_string());
+    let script = script.replace("@CALLS@", &world.agent_calls().display().to_string());
 
     fs::write(&pi, script).expect("cannot write the agent stub");
     fs::set_permissions(&pi, fs::Permissions::from_mode(0o755))

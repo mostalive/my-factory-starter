@@ -6,7 +6,7 @@ use std::{fs, process::Command};
 use cucumber::{given, then};
 
 use crate::planning::{tasks_in, work_commits, TaskState};
-use crate::FactoryWorld;
+use crate::{install_pi, FactoryWorld};
 
 const EVERY_TASK_DONE_PLAN: &str = "- [x] alpha\n- [x] beta";
 
@@ -35,6 +35,22 @@ fn a_plan_in_which_every_task_is_done(world: &mut FactoryWorld) {
             String::from_utf8_lossy(&output.stderr)
         );
     }
+}
+
+#[given("the agent answers in prose, with no result")]
+fn the_agent_answers_in_prose(world: &mut FactoryWorld) {
+    install_pi(world, include_str!("../fixtures/pi-no-result.sh"));
+}
+
+#[then("it reports that it could not read the agent's result")]
+fn it_reports_an_unreadable_result(world: &mut FactoryWorld) {
+    let output = world.output.as_ref().expect("the factory has not run");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("could not read the agent's result"),
+        "expected an unreadable-result error, got status {} and stderr {stderr:?}",
+        output.status
+    );
 }
 
 #[then("the agent has been called once")]

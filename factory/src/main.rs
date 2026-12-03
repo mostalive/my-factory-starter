@@ -105,7 +105,7 @@ fn agent(seed: &Path, target: &Path) -> std::io::Result<Answer> {
         .current_dir(target)
         .output()?;
 
-    Ok(Answer::from_events(&output.stdout))
+    Answer::from_events(&output.stdout)
 }
 
 fn prompt(seed: &Path, plan: &Path) -> String {
@@ -126,20 +126,18 @@ fn prompt(seed: &Path, plan: &Path) -> String {
 
 /// What the factory needs from the agent's answer.
 struct Answer {
-    complete: Option<bool>,
+    complete: bool,
 }
 
 impl Answer {
-    /// Whether the agent's answer says the plan still has work in it. A missing
-    /// or unreadable `complete` field counts as finished, so a confused agent
-    /// cannot keep the factory running forever.
+    /// Whether the agent's answer says the plan still has work in it.
     fn tasks_remain(&self) -> bool {
-        self.complete == Some(false)
+        !self.complete
     }
 
     /// The answer is the final assistant message in the event stream; its
     /// result is the last line that parses as JSON.
-    fn from_events(stdout: &[u8]) -> Self {
+    fn from_events(stdout: &[u8]) -> std::io::Result<Self> {
         let mut answer = String::new();
 
         for line in stdout.split(|byte| *byte == b'\n') {
@@ -153,9 +151,9 @@ impl Answer {
             answer = text_in(&message["content"]);
         }
 
-        Self {
-            complete: complete_in(&answer),
-        }
+        let complete = complete_in(&answer)
+            .ok_or_else(|| std::io::Error::other("could not read the agent's result"))?;
+        Ok(Self { complete })
     }
 }
 
@@ -170,10 +168,11 @@ fn text_in(content: &serde_json::Value) -> String {
 }
 
 fn complete_in(answer: &str) -> Option<bool> {
-    answer.lines().rev().find_map(|line| {
-        let result: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
-        result.get("complete")?.as_bool()
-    })
+    let result = answer
+        .lines()
+        .rev()
+        .find_map(|line| serde_json::from_str::<serde_json::Value>(line.trim()).ok())?;
+    result.get("complete")?.as_bool()
 }
 
 fn git(target: &Path, args: &[&str]) -> std::io::Result<Output> {
