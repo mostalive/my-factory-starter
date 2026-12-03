@@ -168,6 +168,11 @@ fn prepare_agent(world: &mut FactoryWorld) {
     install_pi(world, include_str!("fixtures/pi.sh"));
 }
 
+#[given("the agent says \"nothing left to do\" before its result")]
+fn agent_talks_before_its_result(world: &mut FactoryWorld) {
+    install_pi(world, include_str!("fixtures/pi-prose-before-result.sh"));
+}
+
 fn install_pi(world: &FactoryWorld, script: &str) {
     use std::os::unix::fs::PermissionsExt;
 
