@@ -36,6 +36,16 @@ fn a_plan(world: &mut FactoryWorld) {
     assert!(plan.exists(), "expected plan at {}", plan.display());
 }
 
+#[then(regex = r#"^the plan has the tasks "([^"]+)" and "([^"]+)", and no others$"#)]
+fn plan_has_exactly_two_tasks(world: &mut FactoryWorld, first: String, second: String) {
+    let contents = world.plan_contents().expect("cannot read the plan");
+    let mut actual = names_in(&contents);
+    let mut expected = [first.as_str(), second.as_str()];
+    actual.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(actual, expected);
+}
+
 #[then("the plan is .factory/plan.md in the target")]
 fn plan_is_in_the_target(world: &mut FactoryWorld) {
     let plan = world.plan_path();
