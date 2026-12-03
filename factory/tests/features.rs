@@ -119,6 +119,21 @@ fn no_agent_has_been_called(world: &mut FactoryWorld) {
     );
 }
 
+#[then("the agent was pointed at the plan and at the seed")]
+fn agent_was_pointed_at_plan_and_seed(world: &mut FactoryWorld) {
+    let log = fs::read_to_string(world.agent_calls()).expect("cannot read agent calls");
+    let plan = world.plan_path();
+    let seed = world.seed.as_deref().expect("no seed in the test setup");
+
+    for (name, path) in [("plan", plan.as_path()), ("seed", seed)] {
+        assert!(
+            log.contains(path.to_string_lossy().as_ref()),
+            "expected the agent arguments to contain the {name} path ({}), got:\n{log}",
+            path.display()
+        );
+    }
+}
+
 #[given("a new target")]
 fn new_target(world: &mut FactoryWorld) {
     let target = world.root().join("target");
