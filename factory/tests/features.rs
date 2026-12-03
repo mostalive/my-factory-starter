@@ -15,7 +15,8 @@ struct FactoryWorld {
     workspace: Option<TempDir>,
     target: Option<std::path::PathBuf>,
     seed: Option<std::path::PathBuf>,
-    output: Option<Output>
+    output: Option<Output>,
+    head_before_run: Option<String>,
 }
 
 impl FactoryWorld {
@@ -38,6 +39,18 @@ impl FactoryWorld {
 
     fn plan_contents(&self) -> std::io::Result<String> {
         fs::read_to_string(self.plan_path())
+    }
+
+    fn target_head(&self) -> Option<String> {
+        let target = self.target.as_ref().filter(|path| path.is_dir())?;
+        let output = Command::new("git")
+            .current_dir(target)
+            .args(["rev-parse", "--verify", "HEAD"])
+            .output()
+            .expect("cannot run git");
+        output.status.success().then(|| {
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        })
     }
 }
 #[given("a copy of the factory")]
@@ -91,6 +104,7 @@ fn run_factory(world: &mut FactoryWorld, extra: &[&str]) {
     }
     command.args(extra);
 
+    world.head_before_run = world.target_head();
     world.output = Some(command.output().expect("cannot run the factory"));
 }
 

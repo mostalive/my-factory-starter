@@ -1,11 +1,11 @@
 //! Steps for `orchestration.feature`: what a pass is and when the factory
 //! stops.
 
-use std::fs;
+use std::{fs, process::Command};
 
 use cucumber::{given, then};
 
-use crate::planning::{commits, tasks_in, work_commits, TaskState};
+use crate::planning::{tasks_in, work_commits, TaskState};
 use crate::FactoryWorld;
 
 const EVERY_TASK_DONE_PLAN: &str = "- [x] alpha\n- [x] beta";
@@ -13,7 +13,28 @@ const EVERY_TASK_DONE_PLAN: &str = "- [x] alpha\n- [x] beta";
 #[given("a plan in which every task is done")]
 fn a_plan_in_which_every_task_is_done(world: &mut FactoryWorld) {
     world.ensure_plan_folder().expect("cannot create .factory");
-    fs::write(world.plan_path(), EVERY_TASK_DONE_PLAN).expect("cannot write the plan");
+    let plan = world.plan_path();
+    fs::write(&plan, EVERY_TASK_DONE_PLAN).expect("cannot write the plan");
+    fs::write(plan.with_file_name(".gitignore"), "sessions/\n")
+        .expect("cannot write the session ignore rule");
+
+    let target = world.target.as_ref().unwrap();
+    for args in [
+        &["init"][..],
+        &["add", "--", ".factory"],
+        &["commit", "-m", "test: start with a completed plan"],
+    ] {
+        let output = Command::new("git")
+            .current_dir(target)
+            .args(args)
+            .output()
+            .expect("cannot run git");
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[then("the agent has been called once")]
@@ -30,9 +51,11 @@ fn the_agent_has_been_called_once(world: &mut FactoryWorld) {
 
 #[then("there are no new commits")]
 fn there_are_no_new_commits(world: &mut FactoryWorld) {
-    let all = commits(world);
-
-    assert!(all.is_empty(), "expected no commits, but found: {all:?}");
+    assert_eq!(
+        world.target_head(),
+        world.head_before_run,
+        "expected no new commits, but HEAD changed"
+    );
 }
 
 #[then("the plan shows the other two as not done")]
