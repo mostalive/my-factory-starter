@@ -134,6 +134,17 @@ fn agent_was_pointed_at_plan_and_seed(world: &mut FactoryWorld) {
     }
 }
 
+#[then("the agent was asked for a result with the field \"complete\"")]
+fn agent_was_asked_for_a_result(world: &mut FactoryWorld) {
+    let log = fs::read_to_string(world.agent_calls()).expect("cannot read agent calls");
+    assert!(
+        log.lines().any(|line| {
+            line.contains("result") && line.contains("JSON") && line.contains("\"complete\"")
+        }),
+        "expected the prompt to ask for a JSON result with a \"complete\" field, got:\n{log}"
+    );
+}
+
 #[given("a new target")]
 fn new_target(world: &mut FactoryWorld) {
     let target = world.root().join("target");
