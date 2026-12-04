@@ -29,10 +29,24 @@ const types = Object.keys(shapes);
 const board = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(null));
 let active = null;
 let lines = 0;
+let score = 0;
 let paused = false;
 let gameOver = false;
 let running = true;
 let timer;
+
+function level() {
+  return Math.floor(lines / 10) + 1;
+}
+
+function dropDelay() {
+  return Math.max(90, 700 - (level() - 1) * 55);
+}
+
+function restartTimer() {
+  clearInterval(timer);
+  timer = setInterval(tick, dropDelay());
+}
 
 function matrix(type, rotation) {
   let result = shapes[type].map((row) => row.split("").map((cell) => (cell === "." ? null : cell)));
@@ -90,15 +104,21 @@ function lock() {
   cells().forEach(({ x, y }) => {
     if (y >= 0) board[y][x] = active.type;
   });
+  let clearedThisTurn = 0;
   for (let y = HEIGHT - 1; y >= 0; y--) {
     if (board[y].every(Boolean)) {
       board.splice(y, 1);
       board.unshift(Array(WIDTH).fill(null));
       lines += 1;
+      clearedThisTurn += 1;
       y += 1;
     }
   }
+  if (clearedThisTurn > 0) {
+    score += [0, 100, 300, 500, 800][clearedThisTurn] * level();
+  }
   spawn();
+  restartTimer();
 }
 
 function tick() {
@@ -119,8 +139,10 @@ function render() {
   if (active && !gameOver) cells().forEach(({ x, y }) => {
     if (y >= 0 && y < HEIGHT && x >= 0 && x < WIDTH) visible[y][x] = active.type;
   });
-  const title = gameOver ? " T E T R I S  GAME OVER" : ` T E T R I S  Lines: ${lines}`;
-  const controls = paused ? " P paused  (P resume)" : " ←→ move  ↑ turn  P pause";
+  const title = gameOver
+    ? ` GAME OVER  ${score} pts`
+    : ` TETRIS  L${level()}  ${String(score).padStart(5, "0")}`;
+  const controls = paused ? " P paused (P resume)" : " ←→ move ↑ turn P pause";
   const linesToDraw = [
     `${BORDER}╔════════════════════╗${RESET}`,
     frameLine(`${WHITE}${title}${RESET}`),
@@ -150,9 +172,14 @@ function handleKey(key) {
   if (key === "\u001b[A" || key === "w") rotate();
   else if (key === "\u001b[D" || key === "a") move(-1, 0);
   else if (key === "\u001b[C" || key === "d") move(1, 0);
-  else if (key === "\u001b[B" || key === "s") tick();
+  else if (key === "\u001b[B" || key === "s") {
+    if (move(0, 1)) score += 1;
+    render();
+  }
   else if (key === " ") {
-    while (move(0, 1)) {}
+    let distance = 0;
+    while (move(0, 1)) distance += 1;
+    score += distance * 2;
     lock();
     render();
   }
@@ -162,7 +189,7 @@ function handleKey(key) {
 
 spawn();
 render();
-timer = setInterval(tick, 700);
+restartTimer();
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
   process.stdin.resume();

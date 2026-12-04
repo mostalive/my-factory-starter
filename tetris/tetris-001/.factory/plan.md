@@ -1,4 +1,4 @@
 - [x] Set up the Node.js project and terminal rendering shell
 - [x] Implement the Tetris board, tetrominoes, movement, rotation, collision, locking, and line clearing
-- [ ] Add scoring, level progression, controls, pause, and game-over behavior
+- [x] Add scoring, level progression, controls, pause, and game-over behavior
 - [ ] Polish the terminal presentation and verify the game starts with npm start
