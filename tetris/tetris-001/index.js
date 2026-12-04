@@ -4,49 +4,169 @@ const WIDTH = 10;
 const HEIGHT = 20;
 const RESET = "\x1b[0m";
 const DIM = "\x1b[2m";
-const CYAN = "\x1b[36m";
 const WHITE = "\x1b[97m";
+const BORDER = "\x1b[36m";
+const COLORS = {
+  I: "\x1b[96m",
+  O: "\x1b[93m",
+  T: "\x1b[95m",
+  S: "\x1b[92m",
+  Z: "\x1b[91m",
+  J: "\x1b[94m",
+  L: "\x1b[33m",
+};
 
+const shapes = {
+  I: ["....", "IIII", "....", "...."],
+  O: [".OO.", ".OO.", "....", "...."],
+  T: [".T..", "TTT.", "....", "...."],
+  S: [".SS.", "SS..", "....", "...."],
+  Z: ["ZZ..", ".ZZ.", "....", "...."],
+  J: ["J...", "JJJ.", "....", "...."],
+  L: ["..L.", "LLL.", "....", "...."],
+};
+const types = Object.keys(shapes);
+const board = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(null));
+let active = null;
+let lines = 0;
 let paused = false;
+let gameOver = false;
 let running = true;
-const board = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(" "));
+let timer;
+
+function matrix(type, rotation) {
+  let result = shapes[type].map((row) => row.split("").map((cell) => (cell === "." ? null : cell)));
+  for (let turn = 0; turn < rotation; turn++) {
+    result = result[0].map((_, x) => result.map((row) => row[x]).reverse());
+  }
+  return result;
+}
+
+function cells(piece = active) {
+  if (!piece) return [];
+  const result = [];
+  matrix(piece.type, piece.rotation).forEach((row, y) => row.forEach((value, x) => {
+    if (value) result.push({ x: piece.x + x, y: piece.y + y });
+  }));
+  return result;
+}
+
+function collides(piece) {
+  return cells(piece).some(({ x, y }) =>
+    x < 0 || x >= WIDTH || y >= HEIGHT || (y >= 0 && board[y][x])
+  );
+}
+
+function spawn() {
+  active = { type: types[Math.floor(Math.random() * types.length)], rotation: 0, x: 3, y: 0 };
+  if (collides(active)) {
+    gameOver = true;
+    clearInterval(timer);
+  }
+}
+
+function move(dx, dy) {
+  if (paused || gameOver) return false;
+  const candidate = { ...active, x: active.x + dx, y: active.y + dy };
+  if (collides(candidate)) return false;
+  active = candidate;
+  return true;
+}
+
+function rotate() {
+  if (paused || gameOver) return;
+  const candidate = { ...active, rotation: (active.rotation + 1) % 4 };
+  // Small wall kicks make rotations near either wall feel natural.
+  for (const nudge of [0, -1, 1, -2, 2]) {
+    const kicked = { ...candidate, x: candidate.x + nudge };
+    if (!collides(kicked)) {
+      active = kicked;
+      return;
+    }
+  }
+}
+
+function lock() {
+  cells().forEach(({ x, y }) => {
+    if (y >= 0) board[y][x] = active.type;
+  });
+  for (let y = HEIGHT - 1; y >= 0; y--) {
+    if (board[y].every(Boolean)) {
+      board.splice(y, 1);
+      board.unshift(Array(WIDTH).fill(null));
+      lines += 1;
+      y += 1;
+    }
+  }
+  spawn();
+}
+
+function tick() {
+  if (!move(0, 1) && !paused && !gameOver) lock();
+  render();
+}
 
 function cell(value) {
-  return value === " " ? "  " : `${CYAN}██${RESET}`;
+  return value ? `${COLORS[value]}██${RESET}` : "  ";
+}
+
+function frameLine(text) {
+  return `${BORDER}║${RESET}${text.padEnd(20).slice(0, 20)}${BORDER}║${RESET}`;
 }
 
 function render() {
-  const lines = [
-    `${CYAN}╔════════════════════╗${RESET}`,
-    `${CYAN}║${RESET} ${WHITE}T E T R I S${RESET}  Score: 0 ${CYAN}║${RESET}`,
-    ...board.map((row) => `${CYAN}║${RESET}${row.map(cell).join("")}${CYAN}║${RESET}`),
-    `${CYAN}║${RESET} ${DIM}←→ move  ↑ turn  P pause Q quit${RESET}${CYAN}║${RESET}`,
-    `${CYAN}╚════════════════════╝${RESET}`,
+  const visible = board.map((row) => row.slice());
+  if (active && !gameOver) cells().forEach(({ x, y }) => {
+    if (y >= 0 && y < HEIGHT && x >= 0 && x < WIDTH) visible[y][x] = active.type;
+  });
+  const title = gameOver ? " T E T R I S  GAME OVER" : ` T E T R I S  Lines: ${lines}`;
+  const controls = paused ? " P paused  (P resume)" : " ←→ move  ↑ turn  P pause";
+  const linesToDraw = [
+    `${BORDER}╔════════════════════╗${RESET}`,
+    frameLine(`${WHITE}${title}${RESET}`),
+    ...visible.map((row) => `${BORDER}║${RESET}${row.map(cell).join("")}${BORDER}║${RESET}`),
+    frameLine(`${DIM}${controls}${RESET}`),
+    `${BORDER}╚════════════════════╝${RESET}`,
   ];
-
-  process.stdout.write("\x1b[2J\x1b[H" + lines.join("\n") + "\n");
-  if (paused) process.stdout.write(`${DIM}Paused — press p to resume${RESET}\n`);
+  process.stdout.write("\x1b[2J\x1b[H" + linesToDraw.join("\n") + "\n");
 }
 
 function shutdown() {
   if (!running) return;
   running = false;
+  clearInterval(timer);
   if (process.stdin.isTTY) process.stdin.setRawMode(false);
   process.stdin.pause();
   process.stdout.write("\n");
 }
 
+function handleKey(key) {
+  if (key === "q" || key === "\u0003") return shutdown();
+  if (key === "p") {
+    if (!gameOver) paused = !paused;
+    return render();
+  }
+  if (gameOver || paused) return;
+  if (key === "\u001b[A" || key === "w") rotate();
+  else if (key === "\u001b[D" || key === "a") move(-1, 0);
+  else if (key === "\u001b[C" || key === "d") move(1, 0);
+  else if (key === "\u001b[B" || key === "s") tick();
+  else if (key === " ") {
+    while (move(0, 1)) {}
+    lock();
+    render();
+  }
+  else return;
+  render();
+}
+
+spawn();
 render();
+timer = setInterval(tick, 700);
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
   process.stdin.resume();
   process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (key) => {
-    if (key === "q" || key === "\u0003") shutdown();
-    else if (key === "p") {
-      paused = !paused;
-      render();
-    }
-  });
+  process.stdin.on("data", handleKey);
 }
 process.on("SIGINT", shutdown);
