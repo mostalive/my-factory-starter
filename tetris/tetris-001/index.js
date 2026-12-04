@@ -4,6 +4,7 @@ const WIDTH = 10;
 const HEIGHT = 20;
 const RESET = "\x1b[0m";
 const DIM = "\x1b[2m";
+const BOLD = "\x1b[1m";
 const WHITE = "\x1b[97m";
 const BORDER = "\x1b[36m";
 const COLORS = {
@@ -126,28 +127,49 @@ function tick() {
   render();
 }
 
-function cell(value) {
-  return value ? `${COLORS[value]}██${RESET}` : "  ";
+function cell(value, ghost = false) {
+  if (!value) return "  ";
+  if (ghost) return `${DIM}${COLORS[value]}░░${RESET}`;
+  return `${BOLD}${COLORS[value]}██${RESET}`;
 }
 
-function frameLine(text) {
-  return `${BORDER}║${RESET}${text.padEnd(20).slice(0, 20)}${BORDER}║${RESET}`;
+// Keep the inside of the frame exactly 20 columns wide. ANSI color codes do
+// not count as terminal columns, so apply styling outside the padded text.
+function frameLine(text, style = "") {
+  const content = text.slice(0, 20).padEnd(20);
+  return `${BORDER}║${RESET}${style}${content}${RESET}${BORDER}║${RESET}`;
+}
+
+function landingCells() {
+  if (!active) return [];
+  let landing = { ...active };
+  while (!collides({ ...landing, y: landing.y + 1 })) landing.y += 1;
+  return cells(landing);
 }
 
 function render() {
   const visible = board.map((row) => row.slice());
-  if (active && !gameOver) cells().forEach(({ x, y }) => {
-    if (y >= 0 && y < HEIGHT && x >= 0 && x < WIDTH) visible[y][x] = active.type;
-  });
+  const ghost = new Set();
+  if (active && !gameOver) {
+    landingCells().forEach(({ x, y }) => {
+      if (y >= 0 && y < HEIGHT && x >= 0 && x < WIDTH && !visible[y][x]) {
+        ghost.add(`${x},${y}`);
+      }
+    });
+    cells().forEach(({ x, y }) => {
+      if (y >= 0 && y < HEIGHT && x >= 0 && x < WIDTH) visible[y][x] = active.type;
+    });
+  }
   const title = gameOver
     ? ` GAME OVER  ${score} pts`
     : ` TETRIS  L${level()}  ${String(score).padStart(5, "0")}`;
   const controls = paused ? " P paused (P resume)" : " ←→ move ↑ turn P pause";
   const linesToDraw = [
     `${BORDER}╔════════════════════╗${RESET}`,
-    frameLine(`${WHITE}${title}${RESET}`),
-    ...visible.map((row) => `${BORDER}║${RESET}${row.map(cell).join("")}${BORDER}║${RESET}`),
-    frameLine(`${DIM}${controls}${RESET}`),
+    frameLine(title, WHITE),
+    ...visible.map((row, y) => `${BORDER}║${RESET}${row.map((value, x) =>
+      cell(value, ghost.has(`${x},${y}`) && !value)).join("")}${BORDER}║${RESET}`),
+    frameLine(controls, DIM),
     `${BORDER}╚════════════════════╝${RESET}`,
   ];
   process.stdout.write("\x1b[2J\x1b[H" + linesToDraw.join("\n") + "\n");
