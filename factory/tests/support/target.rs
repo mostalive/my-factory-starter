@@ -80,23 +80,23 @@ fn builds_the_target(world: &mut FactoryWorld, name: String) {
     world.target = Some(target);
     world.target_argument = Some(name.into());
     crate::run_factory(world, &["--all"]);
-    remember_built(world);
+    remember_after_build(world);
 }
 
 /// Remembers a target's committed state after its first build. Later builds
 /// of the same target keep the first snapshot, so a run that changes it is
 /// caught by `the target ... is unchanged`.
-fn remember_built(world: &mut FactoryWorld) {
+fn remember_after_build(world: &mut FactoryWorld) {
     let target = world.target.clone().expect("no target in the test setup");
     let key = fs::canonicalize(&target).unwrap_or(target);
-    let state = snapshot(&key);
+    let state = target_files(&key);
     world.built_targets.entry(key).or_insert(state);
 }
 
 /// A target's own files and their contents. Targets can share a repository,
 /// where one build advances HEAD for all of them, so the repository state is
 /// not the target's state.
-fn snapshot(target: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+fn target_files(target: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     fn walk(dir: &std::path::Path, base: &std::path::Path, files: &mut std::collections::BTreeMap<String, Vec<u8>>) {
         for entry in fs::read_dir(dir).expect("cannot read the target") {
             let path = entry.expect("cannot read an entry").path();
@@ -170,7 +170,7 @@ fn the_target_is_unchanged(world: &mut FactoryWorld, name: String) {
         .clone();
 
     assert_eq!(
-        snapshot(&path),
+        target_files(&path),
         before,
         "expected the target {name} to be unchanged"
     );

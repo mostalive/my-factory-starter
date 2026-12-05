@@ -50,7 +50,7 @@ fn run_pass(
     agent_name: &str,
     model: Option<&str>,
 ) -> std::io::Result<Answer> {
-    let answer = agent(seed, target, agent_name, model)?;
+    let answer = call_agent(seed, target, agent_name, model)?;
     commit_pass(target)?;
     Ok(answer)
 }
@@ -141,7 +141,7 @@ fn must_run(what: &str, target: &Path, args: &[&str]) -> std::io::Result<()> {
 }
 
 /// One call to the coding agent, answered with text plus its result.
-fn agent(
+fn call_agent(
     seed: &Path,
     target: &Path,
     agent_name: &str,
@@ -164,7 +164,7 @@ fn agent(
             std::io::Error::other(format!("could not run the agent {agent_name}: {error}"))
         })?;
 
-    Answer::from_events(&output.stdout)
+    Answer::from_agent_events(&output.stdout)
 }
 
 fn prompt(seed: &Path, plan: &Path) -> String {
@@ -196,7 +196,7 @@ impl Answer {
 
     /// The answer is the final assistant message in the event stream; its
     /// result is the last line that parses as JSON.
-    fn from_events(stdout: &[u8]) -> std::io::Result<Self> {
+    fn from_agent_events(stdout: &[u8]) -> std::io::Result<Self> {
         let mut answer = String::new();
 
         for line in stdout.split(|byte| *byte == b'\n') {
