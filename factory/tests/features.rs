@@ -92,9 +92,14 @@ fn copy_factory(world: &mut FactoryWorld) {
 }
 
 #[given("no plan")]
-#[then("there is no plan")]
 fn no_plan(world: &mut FactoryWorld) {
-    let plan = world.target.as_ref().unwrap().join(".factory/plan.md");
+    let plan = world.plan_path();
+    let _ = fs::remove_file(&plan);
+}
+
+#[then("there is no plan")]
+fn there_is_no_plan(world: &mut FactoryWorld) {
+    let plan = world.plan_path();
 
     assert!(!plan.exists(), "expected no plan at {}", plan.display());
 }
@@ -196,18 +201,18 @@ fn create_seed(world: &mut FactoryWorld) {
 
 #[given("the agent plans the tasks alpha and beta, and does one task a pass")]
 fn prepare_agent(world: &mut FactoryWorld) {
-    install_pi(world, include_str!("fixtures/pi.sh"));
+    install_agent_stub(world, include_str!("fixtures/pi.sh"));
     world.harness = Some(CHOSEN_AGENT.into());
 }
 
 #[given("the agent says \"nothing left to do\" before its result")]
 fn agent_talks_before_its_result(world: &mut FactoryWorld) {
-    install_pi(world, include_str!("fixtures/pi-prose-before-result.sh"));
+    install_agent_stub(world, include_str!("fixtures/pi-prose-before-result.sh"));
 }
 
 #[given("the agent writes a file called SENTINEL")]
 fn agent_writes_sentinel(world: &mut FactoryWorld) {
-    install_pi(world, include_str!("fixtures/pi-sentinel.sh"));
+    install_agent_stub(world, include_str!("fixtures/pi-sentinel.sh"));
 }
 
 #[then("its only product file is SENTINEL")]
@@ -222,7 +227,7 @@ fn sentinel_is_the_only_product_file(world: &mut FactoryWorld) {
     assert_eq!(files, ["SENTINEL"]);
 }
 
-fn install_pi(world: &FactoryWorld, script: &str) {
+fn install_agent_stub(world: &FactoryWorld, script: &str) {
     use std::os::unix::fs::PermissionsExt;
 
     let script = script.replace("@CALLS@", &world.agent_calls().display().to_string());

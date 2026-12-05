@@ -129,7 +129,7 @@ fn plan_shows_the_first_two_tasks_as_done(world: &mut FactoryWorld) {
 
 #[given("the agent keeps its plan in prose")]
 fn the_agent_keeps_its_plan_in_prose(world: &mut FactoryWorld) {
-    crate::install_pi(world, include_str!("../fixtures/pi-prose.sh"));
+    crate::install_agent_stub(world, include_str!("../fixtures/pi-prose.sh"));
 }
 
 #[then("the work for alpha and beta has been committed")]

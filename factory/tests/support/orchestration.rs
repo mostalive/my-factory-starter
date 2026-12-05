@@ -6,7 +6,7 @@ use std::fs;
 use cucumber::{given, then};
 
 use crate::planning::{tasks_in, work_commits, TaskState};
-use crate::{install_pi, FactoryWorld};
+use crate::{install_agent_stub, FactoryWorld};
 
 const EVERY_TASK_DONE_PLAN: &str = "- [x] alpha\n- [x] beta";
 
@@ -25,7 +25,7 @@ fn a_plan_in_which_every_task_is_done(world: &mut FactoryWorld) {
 
 #[given("the agent answers in prose, with no result")]
 fn the_agent_answers_in_prose(world: &mut FactoryWorld) {
-    install_pi(world, include_str!("../fixtures/pi-no-result.sh"));
+    install_agent_stub(world, include_str!("../fixtures/pi-no-result.sh"));
 }
 
 #[then("it reports that it could not read the agent's result")]

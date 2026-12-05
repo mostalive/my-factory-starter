@@ -31,12 +31,12 @@ fn main() -> std::io::Result<()> {
     let seed = std::path::absolute(&args.seed)?;
     let target = std::path::absolute(&args.target)?;
 
-    prepare_run_state(&target)?;
+    ignore_run_state(&target)?;
     ensure_repo(&target)?;
 
     let model = args.model.as_deref();
     if args.all {
-        finish_plan(&seed, &target, &args.agent, model)?;
+        run_until_complete(&seed, &target, &args.agent, model)?;
     } else {
         run_pass(&seed, &target, &args.agent, model)?;
     }
@@ -55,18 +55,18 @@ fn run_pass(
     Ok(answer)
 }
 
-fn finish_plan(
+fn run_until_complete(
     seed: &Path,
     target: &Path,
     agent_name: &str,
     model: Option<&str>,
 ) -> std::io::Result<()> {
-    while run_pass(seed, target, agent_name, model)?.tasks_remain() {}
+    while !run_pass(seed, target, agent_name, model)?.complete() {}
     Ok(())
 }
 
 /// Keeps the target's run state out of its commits.
-fn prepare_run_state(target: &Path) -> std::io::Result<()> {
+fn ignore_run_state(target: &Path) -> std::io::Result<()> {
     let run_state = target.join(".factory");
     fs::create_dir_all(&run_state)?;
 
@@ -189,9 +189,9 @@ struct Answer {
 }
 
 impl Answer {
-    /// Whether the agent's answer says the plan still has work in it.
-    fn tasks_remain(&self) -> bool {
-        !self.complete
+    /// Whether the agent's answer says the plan is complete.
+    fn complete(&self) -> bool {
+        self.complete
     }
 
     /// The answer is the final assistant message in the event stream; its
