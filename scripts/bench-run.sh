@@ -47,6 +47,7 @@ mkdir -p "$(dirname "$record")"
 
 machine="$(uname -s | tr '[:upper:]' '[:lower:]')"
 when="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+head_before="$(git rev-parse HEAD 2>/dev/null || true)"
 start="$(date +%s)"
 
 set +e
@@ -55,6 +56,7 @@ status=$?
 set -e
 
 seconds=$(( $(date +%s) - start ))
+head_after="$(git rev-parse HEAD 2>/dev/null || true)"
 
 plan="$target/.factory/plan.md"
 passes=0
@@ -64,9 +66,10 @@ fi
 
 escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
-printf '{"when":"%s","machine":"%s","agent":"%s","model":"%s","target":"%s","seconds":%s,"passes":%s,"status":%s}\n' \
+printf '{"when":"%s","machine":"%s","agent":"%s","model":"%s","target":"%s","seconds":%s,"passes":%s,"status":%s,"head_before":"%s","head_after":"%s"}\n' \
     "$(escape "$when")" "$(escape "$machine")" "$(escape "$agent")" \
     "$(escape "$model")" "$(escape "$target")" "$seconds" "$passes" "$status" \
+    "$(escape "$head_before")" "$(escape "$head_after")" \
     >> "$record"
 
 echo "seconds: $seconds  passes: $passes  status: $status" >&2
