@@ -80,40 +80,64 @@ fn prepare_run_state(target: &Path) -> std::io::Result<()> {
 /// Uses the Git repository containing the target, initializing one in the
 /// target only when no repository contains it.
 fn ensure_repo(target: &Path) -> std::io::Result<()> {
-    if git(target, &["rev-parse", "--git-dir"])?.status.success() {
+    if repository_exists(target)? {
         return Ok(());
     }
-
-    let init = git(target, &["init"])?;
-    if !init.status.success() {
-        return Err(failure("git init", target, &init));
-    }
-    Ok(())
+    init_repository(target)
 }
 
 /// Commits what the pass changed in the target, if anything.
 fn commit_pass(target: &Path) -> std::io::Result<()> {
-    let added = git(target, &["add", "-A", "--", "."])?;
-    if !added.status.success() {
-        return Err(failure("git add", target, &added));
-    }
+    stage_target(target)?;
 
-    // Nothing to do when the pass changed nothing in the target. The
-    // pathspec keeps unrelated staged changes out of this check.
-    if git(target, &["diff", "--cached", "--quiet", "--", "."])?
-        .status
-        .success()
-    {
+    // Nothing to do when the pass changed nothing in the target.
+    if !target_changed(target)? {
         return Ok(());
     }
 
-    // The pathspec commits only the target's paths, leaving anything else
-    // that was staged alone.
-    let commit = git(target, &["commit", "-m", "factory: one pass", "--", "."])?;
-    if !commit.status.success() {
-        return Err(failure("git commit", target, &commit));
+    commit_target(target)
+}
+
+/// Whether a repository already contains the target.
+fn repository_exists(target: &Path) -> std::io::Result<bool> {
+    Ok(git(target, &["rev-parse", "--git-dir"])?.status.success())
+}
+
+fn init_repository(target: &Path) -> std::io::Result<()> {
+    must_run("git init", target, &["init"])
+}
+
+/// Stages the target's changes, leaving anything outside it alone.
+fn stage_target(target: &Path) -> std::io::Result<()> {
+    must_run("git add", target, &["add", "-A", "--", "."])
+}
+
+/// Whether the target has staged changes since the last commit. The pathspec
+/// keeps unrelated staged changes out of the answer.
+fn target_changed(target: &Path) -> std::io::Result<bool> {
+    Ok(!git(target, &["diff", "--cached", "--quiet", "--", "."])?
+        .status
+        .success())
+}
+
+/// Commits only the target's paths, leaving anything else that was staged
+/// alone.
+fn commit_target(target: &Path) -> std::io::Result<()> {
+    must_run(
+        "git commit",
+        target,
+        &["commit", "-m", "factory: one pass", "--", "."],
+    )
+}
+
+/// Runs a Git command that must succeed.
+fn must_run(what: &str, target: &Path, args: &[&str]) -> std::io::Result<()> {
+    let output = git(target, args)?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(failure(what, target, &output))
     }
-    Ok(())
 }
 
 /// One call to the coding agent, answered with text plus its result.
