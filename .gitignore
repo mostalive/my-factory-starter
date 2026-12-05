@@ -28,3 +28,4 @@ factory/stats/flow.svg
 
 # macOS folder metadata
 .DS_Store
+real-*.log

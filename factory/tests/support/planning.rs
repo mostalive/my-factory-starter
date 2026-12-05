@@ -59,6 +59,36 @@ fn there_is_no_plan_in_the_factorys_folder(world: &mut FactoryWorld) {
     assert!(!plan.exists(), "expected no plan at {}", plan.display());
 }
 
+#[then("every task in the plan comes from the seed")]
+fn every_task_in_the_plan_comes_from_the_seed(world: &mut FactoryWorld) {
+    let seed = fs::read_to_string(world.seed.as_ref().expect("no seed in the test setup"))
+        .expect("cannot read the seed");
+    let plan = world.plan_contents().expect("cannot read the plan");
+
+    assert!(
+        !tasks_in(&plan).is_empty(),
+        "expected the plan to have tasks, got:\n{plan}"
+    );
+
+    let seed_words = words(&seed);
+    let plan_words = words(&plan);
+    assert!(
+        seed_words.iter().any(|word| plan_words.contains(word)),
+        "expected the plan to come from the seed, but it shares no words with it:\nseed:\n{seed}\nplan:\n{plan}"
+    );
+}
+
+/// Words of four or more letters, without the filler every sentence has.
+fn words(text: &str) -> Vec<String> {
+    const FILLER: [&str; 8] = ["the", "and", "with", "that", "this", "from", "into", "for"];
+
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| word.len() >= 4)
+        .map(str::to_lowercase)
+        .filter(|word| !FILLER.contains(&word.as_str()))
+        .collect()
+}
+
 #[then("the plan shows the first task as done")]
 fn plan_shows_first_task_as_done(world: &mut FactoryWorld) {
     let contents = world.plan_contents().expect("cannot read the plan");
@@ -100,14 +130,7 @@ fn plan_shows_the_first_two_tasks_as_done(world: &mut FactoryWorld) {
 
 #[given("the agent keeps its plan in prose")]
 fn the_agent_keeps_its_plan_in_prose(world: &mut FactoryWorld) {
-    use std::os::unix::fs::PermissionsExt;
-
-    let pi = world.root().join("pi");
-    let script = include_str!("../fixtures/pi-prose.sh")
-        .replace("@CALLS@", &world.agent_calls().display().to_string());
-
-    fs::write(&pi, script).expect("cannot write the agent");
-    fs::set_permissions(&pi, fs::Permissions::from_mode(0o755)).expect("cannot run the agent");
+    crate::install_pi(world, include_str!("../fixtures/pi-prose.sh"));
 }
 
 #[then("the work for alpha and beta has been committed")]
@@ -314,7 +337,7 @@ pub(crate) fn work_commits(world: &FactoryWorld) -> Vec<Vec<String>> {
 }
 
 /// The plan and the rest of `.factory/` are run state, not work.
-fn is_run_state(path: &str) -> bool {
+pub(crate) fn is_run_state(path: &str) -> bool {
     path.split('/').any(|part| part == ".factory")
 }
 

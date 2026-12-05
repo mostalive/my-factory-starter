@@ -8,7 +8,14 @@ mod orchestration;
 mod planning;
 #[path = "support/stats.rs"]
 mod stats;
+#[path = "support/target.rs"]
+mod target;
+#[path = "support/agent.rs"]
+mod agent;
 
+
+/// The agent chosen for a run when the example does not choose `pi`.
+pub(crate) const CHOSEN_AGENT: &str = "chosen-agent";
 
 #[derive(Debug, Default, cucumber::World)]
 struct FactoryWorld {
@@ -17,6 +24,28 @@ struct FactoryWorld {
     seed: Option<std::path::PathBuf>,
     output: Option<Output>,
     head_before_run: Option<String>,
+    /// What a run must leave alone: files staged, and files changed but not
+    /// staged, as (path, contents).
+    unrelated_staged: Vec<(String, Vec<u8>)>,
+    unrelated_unstaged: Vec<(String, Vec<u8>)>,
+    /// The factory binary as it was before the run.
+    factory_binary: Option<Vec<u8>>,
+    /// Keeps a target outside the workspace's repository alive.
+    outside_target: Option<TempDir>,
+    /// The `--target` argument to pass, when it differs from the target path
+    /// (a relative argument, say).
+    target_argument: Option<std::path::PathBuf>,
+    /// The agent to run, when one is chosen for the run.
+    harness: Option<String>,
+    /// The model to ask for, from `FACTORY_MODEL` when the environment sets one.
+    model: Option<String>,
+    /// The last frame a built game printed, with its control codes removed.
+    game_output: Option<String>,
+    /// Each built target's files, by canonical path, after its first build.
+    built_targets: std::collections::BTreeMap<
+        std::path::PathBuf,
+        std::collections::BTreeMap<String, Vec<u8>>,
+    >,
 }
 
 impl FactoryWorld {
@@ -64,6 +93,7 @@ fn copy_factory(world: &mut FactoryWorld) {
     .expect("cannot copy the factory binary");
 
     world.workspace = Some(workspace);
+    world.model = std::env::var("FACTORY_MODEL").ok();
 }
 
 #[given("no plan")]
@@ -99,7 +129,13 @@ fn run_factory(world: &mut FactoryWorld, extra: &[&str]) {
     if let Some(seed) = &world.seed {
         command.arg("--seed").arg(seed);
     }
-    if let Some(target) = &world.target {
+    if let Some(agent) = &world.harness {
+        command.arg("--agent").arg(agent);
+    }
+    if let Some(model) = &world.model {
+        command.arg("--model").arg(model);
+    }
+    if let Some(target) = world.target_argument.as_ref().or(world.target.as_ref()) {
         command.arg("--target").arg(target);
     }
     command.args(extra);
@@ -166,6 +202,7 @@ fn create_seed(world: &mut FactoryWorld) {
 #[given("the agent plans the tasks alpha and beta, and does one task a pass")]
 fn prepare_agent(world: &mut FactoryWorld) {
     install_pi(world, include_str!("fixtures/pi.sh"));
+    world.harness = Some(CHOSEN_AGENT.into());
 }
 
 #[given("the agent says \"nothing left to do\" before its result")]
@@ -173,15 +210,35 @@ fn agent_talks_before_its_result(world: &mut FactoryWorld) {
     install_pi(world, include_str!("fixtures/pi-prose-before-result.sh"));
 }
 
+#[given("the agent writes a file called SENTINEL")]
+fn agent_writes_sentinel(world: &mut FactoryWorld) {
+    install_pi(world, include_str!("fixtures/pi-sentinel.sh"));
+}
+
+#[then("its only product file is SENTINEL")]
+fn sentinel_is_the_only_product_file(world: &mut FactoryWorld) {
+    let commits = planning::work_commits(world);
+    let files: Vec<_> = commits
+        .iter()
+        .flatten()
+        .filter(|path| !planning::is_run_state(path))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(files, ["SENTINEL"]);
+}
+
 fn install_pi(world: &FactoryWorld, script: &str) {
     use std::os::unix::fs::PermissionsExt;
 
-    let pi = world.root().join("pi");
     let script = script.replace("@CALLS@", &world.agent_calls().display().to_string());
 
-    fs::write(&pi, script).expect("cannot write the agent stub");
-    fs::set_permissions(&pi, fs::Permissions::from_mode(0o755))
-        .expect("cannot make the agent stub executable");
+    // The stub answers under both names: the default and the chosen agent.
+    for name in ["pi", CHOSEN_AGENT] {
+        let agent = world.root().join(name);
+        fs::write(&agent, &script).expect("cannot write the agent stub");
+        fs::set_permissions(&agent, fs::Permissions::from_mode(0o755))
+            .expect("cannot make the agent stub executable");
+    }
 }
 
 #[tokio::main]

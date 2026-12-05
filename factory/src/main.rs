@@ -12,6 +12,12 @@ struct Args {
     /// Keep going until the agent's result says the plan is complete.
     #[arg(long)]
     all: bool,
+    /// The coding agent to run.
+    #[arg(long, default_value = "pi")]
+    agent: String,
+    /// The model to ask the agent for.
+    #[arg(long)]
+    model: Option<String>,
 }
 
 fn main() -> std::io::Result<()> {
@@ -28,23 +34,34 @@ fn main() -> std::io::Result<()> {
     prepare_run_state(&target)?;
     ensure_repo(&target)?;
 
+    let model = args.model.as_deref();
     if args.all {
-        finish_plan(&seed, &target)?;
+        finish_plan(&seed, &target, &args.agent, model)?;
     } else {
-        run_pass(&seed, &target)?;
+        run_pass(&seed, &target, &args.agent, model)?;
     }
 
     Ok(())
 }
 
-fn run_pass(seed: &Path, target: &Path) -> std::io::Result<Answer> {
-    let answer = agent(seed, target)?;
+fn run_pass(
+    seed: &Path,
+    target: &Path,
+    agent_name: &str,
+    model: Option<&str>,
+) -> std::io::Result<Answer> {
+    let answer = agent(seed, target, agent_name, model)?;
     commit_pass(target)?;
     Ok(answer)
 }
 
-fn finish_plan(seed: &Path, target: &Path) -> std::io::Result<()> {
-    while run_pass(seed, target)?.tasks_remain() {}
+fn finish_plan(
+    seed: &Path,
+    target: &Path,
+    agent_name: &str,
+    model: Option<&str>,
+) -> std::io::Result<()> {
+    while run_pass(seed, target, agent_name, model)?.tasks_remain() {}
     Ok(())
 }
 
@@ -81,12 +98,18 @@ fn commit_pass(target: &Path) -> std::io::Result<()> {
         return Err(failure("git add", target, &added));
     }
 
-    // Nothing to do when the pass changed nothing.
-    if git(target, &["diff", "--cached", "--quiet"])?.status.success() {
+    // Nothing to do when the pass changed nothing in the target. The
+    // pathspec keeps unrelated staged changes out of this check.
+    if git(target, &["diff", "--cached", "--quiet", "--", "."])?
+        .status
+        .success()
+    {
         return Ok(());
     }
 
-    let commit = git(target, &["commit", "-m", "factory: one pass"])?;
+    // The pathspec commits only the target's paths, leaving anything else
+    // that was staged alone.
+    let commit = git(target, &["commit", "-m", "factory: one pass", "--", "."])?;
     if !commit.status.success() {
         return Err(failure("git commit", target, &commit));
     }
@@ -94,16 +117,28 @@ fn commit_pass(target: &Path) -> std::io::Result<()> {
 }
 
 /// One call to the coding agent, answered with text plus its result.
-fn agent(seed: &Path, target: &Path) -> std::io::Result<Answer> {
+fn agent(
+    seed: &Path,
+    target: &Path,
+    agent_name: &str,
+    model: Option<&str>,
+) -> std::io::Result<Answer> {
     let plan = target.join(".factory/plan.md");
     let sessions = target.join(".factory/sessions");
 
-    let output = Command::new("pi")
-        .args(["--mode", "json", "--session-dir"])
-        .arg(&sessions)
+    let mut command = Command::new(agent_name);
+    command.args(["--mode", "json", "--session-dir"]).arg(&sessions);
+    if let Some(model) = model {
+        command.args(["--model", model]);
+    }
+
+    let output = command
         .arg(prompt(seed, &plan))
         .current_dir(target)
-        .output()?;
+        .output()
+        .map_err(|error| {
+            std::io::Error::other(format!("could not run the agent {agent_name}: {error}"))
+        })?;
 
     Answer::from_events(&output.stdout)
 }

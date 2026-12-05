@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-printf 'called: %s\n' "$*" >> '@CALLS@'
+printf "%s called: %s\n" "$(basename "$0")" "$*" >> '@CALLS@'
 
 # pi --mode json writes JSONL events; the answer is the final assistant text.
 answer() {
