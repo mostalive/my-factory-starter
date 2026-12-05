@@ -2,6 +2,8 @@ use cucumber::{World as _, cli, given, when, then, writer, WriterExt as _};
 use std::{fs, process::{Command, Output}};
 use tempfile::TempDir;
 
+#[path = "support/git.rs"]
+mod git;
 #[path = "support/orchestration.rs"]
 mod orchestration;
 #[path = "support/planning.rs"]
@@ -72,14 +74,7 @@ impl FactoryWorld {
 
     fn target_head(&self) -> Option<String> {
         let target = self.target.as_ref().filter(|path| path.is_dir())?;
-        let output = Command::new("git")
-            .current_dir(target)
-            .args(["rev-parse", "--verify", "HEAD"])
-            .output()
-            .expect("cannot run git");
-        output.status.success().then(|| {
-            String::from_utf8_lossy(&output.stdout).trim().to_owned()
-        })
+        git::head(target)
     }
 }
 #[given("a copy of the factory")]

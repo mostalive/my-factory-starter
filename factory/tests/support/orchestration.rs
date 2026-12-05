@@ -1,7 +1,7 @@
 //! Steps for `orchestration.feature`: what a pass is and when the factory
 //! stops.
 
-use std::{fs, process::Command};
+use std::fs;
 
 use cucumber::{given, then};
 
@@ -19,22 +19,8 @@ fn a_plan_in_which_every_task_is_done(world: &mut FactoryWorld) {
         .expect("cannot write the session ignore rule");
 
     let target = world.target.as_ref().unwrap();
-    for args in [
-        &["init"][..],
-        &["add", "--", ".factory"],
-        &["commit", "-m", "test: start with a completed plan"],
-    ] {
-        let output = Command::new("git")
-            .current_dir(target)
-            .args(args)
-            .output()
-            .expect("cannot run git");
-        assert!(
-            output.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
+    crate::git::init(target);
+    crate::git::commit_all(target, "test: start with a completed plan");
 }
 
 #[given("the agent answers in prose, with no result")]

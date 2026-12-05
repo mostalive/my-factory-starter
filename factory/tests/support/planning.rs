@@ -1,7 +1,6 @@
 //! Steps for `planning.feature`: how the plan is made and who keeps it true.
 
-use std::{fs, process::Command};
-use std::path::Path;
+use std::fs;
 
 use cucumber::{given, then};
 
@@ -203,21 +202,12 @@ fn there_is_one_new_work_commit(world: &mut FactoryWorld) {
 fn committed_plan_matches_plan_on_disk(world: &mut FactoryWorld) {
     let target = world.target.as_ref().unwrap();
 
-    let committed = Command::new("git")
-        .current_dir(target)
-        .args(["show", "HEAD:.factory/plan.md"])
-        .output()
-        .expect("git show did not run");
-    assert!(
-        committed.status.success(),
-        "expected the plan to be committed, but git show said: {}",
-        String::from_utf8_lossy(&committed.stderr)
-    );
+    let committed = crate::git::committed(target, ".factory/plan.md")
+        .expect("expected the plan to be committed");
+    let on_disk = fs::read(target.join(".factory/plan.md")).expect("cannot read the plan");
 
-    let on_disk =
-        fs::read(target.join(".factory/plan.md")).expect("cannot read the plan");
     assert_eq!(
-        committed.stdout, on_disk,
+        committed, on_disk,
         "committed plan differs from the plan on disk"
     );
 }
@@ -275,8 +265,8 @@ fn names_in(plan: &str) -> Vec<&str> {
 
 #[then("the target has no uncommitted changes")]
 fn target_has_no_uncommited_changes(world: &mut FactoryWorld) {
-    let status = status(&world.target.as_ref().unwrap());
-    assert!(status.is_empty(), "Expected `git status` to have no uncommited files, but got {:?}", status);
+    let status = crate::git::status(world.target.as_ref().unwrap());
+    assert!(status.is_empty(), "Expected `git status` to have no uncommited files, but got {status:?}");
 }
 
 #[given("the seed has been deleted")]
@@ -304,28 +294,7 @@ fn reports_no_seed(world: &mut FactoryWorld) {
 
 /// The files each commit in the target changed, newest first.
 pub(crate) fn commits(world: &FactoryWorld) -> Vec<Vec<String>> {
-    let target = world.target.as_ref().unwrap();
-    let out = Command::new("git")
-        .current_dir(target)
-        .args(["log", "--format=%H", "--name-only"])
-        .output()
-        .expect("git did not run");
-    if !out.status.success() {
-        return Vec::new(); // no repository yet, so no commits
-    }
-
-    String::from_utf8_lossy(&out.stdout)
-        .split("\n\n")
-        .map(|commit| {
-            commit
-                .lines()
-                .skip(1) // the hash
-                .filter(|line| !line.is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .filter(|files: &Vec<String>| !files.is_empty())
-        .collect()
+    crate::git::commits(world.target.as_ref().unwrap())
 }
 
 /// Commits that changed something besides the target's run state.
@@ -339,14 +308,4 @@ pub(crate) fn work_commits(world: &FactoryWorld) -> Vec<Vec<String>> {
 /// The plan and the rest of `.factory/` are run state, not work.
 pub(crate) fn is_run_state(path: &str) -> bool {
     path.split('/').any(|part| part == ".factory")
-}
-
-fn status(repo: &Path) -> Vec<u8> {
-    Command::new("git")
-        .current_dir(repo)
-        .args(["status", "--porcelain=v1", "-z", "--untracked-files=all"])
-        .output()
-        .expect("git did not run")
-        .stdout
-
 }

@@ -1,7 +1,7 @@
 //! Steps for `target.feature`: where the factory builds, and what it leaves
 //! alone.
 
-use std::{fs, process::Command};
+use std::fs;
 
 use cucumber::{given, then, when};
 
@@ -26,9 +26,9 @@ fn staged_and_unstaged_changes(world: &mut FactoryWorld) {
     // A baseline for the unrelated changes to sit on.
     fs::write(root.join("notes.txt"), "original notes\n").expect("cannot write notes");
     fs::write(root.join("baseline.txt"), "baseline\n").expect("cannot write baseline");
-    git(&root, &["init"]);
-    git(&root, &["add", "--", "notes.txt", "baseline.txt"]);
-    git(&root, &["commit", "-m", "test: baseline"]);
+    crate::git::init(&root);
+    crate::git::stage(&root, &["notes.txt", "baseline.txt"]);
+    crate::git::commit(&root, "test: baseline");
 
     // Unstaged: a tracked file changed in the working tree only.
     fs::write(root.join("notes.txt"), "edited notes\n").expect("cannot edit notes");
@@ -36,7 +36,7 @@ fn staged_and_unstaged_changes(world: &mut FactoryWorld) {
 
     // Staged: a new file added to the index, not committed.
     fs::write(root.join("staged.txt"), "staged work\n").expect("cannot write staged file");
-    git(&root, &["add", "--", "staged.txt"]);
+    crate::git::stage(&root, &["staged.txt"]);
     world.unrelated_staged = vec![("staged.txt".into(), b"staged work\n".to_vec())];
 
     world.factory_binary = Some(fs::read(root.join("factory")).expect("cannot read the factory"));
@@ -145,19 +145,14 @@ fn the_targets_each_have_a_completed_plan_and_work(
             "the target {name} has unfinished tasks: {tasks:?}"
         );
         assert!(
-            in_head(&target, ".factory/plan.md"),
+            crate::git::in_head(&target, ".factory/plan.md"),
             "the plan of the target {name} is not committed"
         );
 
-        let tree = Command::new("git")
-            .current_dir(&target)
-            .args(["ls-tree", "-r", "--name-only", "HEAD"])
-            .output()
-            .expect("cannot run git");
-        let files = String::from_utf8_lossy(&tree.stdout);
+        let files = crate::git::tree(&target);
         assert!(
             files
-                .lines()
+                .iter()
                 .any(|path| !path.split('/').any(|part| part == ".factory")),
             "the target {name} has no committed work"
         );
@@ -184,19 +179,8 @@ fn the_target_is_unchanged(world: &mut FactoryWorld, name: String) {
 #[then("the target is a Git repository")]
 fn target_is_a_git_repository(world: &mut FactoryWorld) {
     let target = world.target.as_ref().expect("no target in the test setup");
-    let output = Command::new("git")
-        .current_dir(target)
-        .args(["rev-parse", "--show-toplevel"])
-        .output()
-        .expect("cannot run git");
-    assert!(
-        output.status.success(),
-        "the target is not in a repository: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    let toplevel = fs::canonicalize(String::from_utf8_lossy(&output.stdout).trim())
-        .expect("cannot resolve the repository root");
+    let toplevel = crate::git::top_level(target).expect("the target is not in a repository");
+    let toplevel = fs::canonicalize(toplevel).expect("cannot resolve the repository root");
     let target = fs::canonicalize(target).expect("cannot resolve the target");
 
     assert_eq!(toplevel, target, "expected the target itself to be a repository");
@@ -205,20 +189,10 @@ fn target_is_a_git_repository(world: &mut FactoryWorld) {
 #[then("the target uses the containing repository")]
 fn target_uses_the_containing_repository(world: &mut FactoryWorld) {
     let target = world.target.as_ref().expect("no target in the test setup");
-    let output = Command::new("git")
-        .current_dir(target)
-        .args(["rev-parse", "--show-toplevel"])
-        .output()
-        .expect("cannot run git");
-    assert!(
-        output.status.success(),
-        "the target is not inside a repository: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let toplevel = crate::git::top_level(target).expect("the target is not inside a repository");
 
     // Resolve both: Git reports the real path, the workspace may be symlinked.
-    let toplevel = fs::canonicalize(String::from_utf8_lossy(&output.stdout).trim())
-        .expect("cannot resolve the repository root");
+    let toplevel = fs::canonicalize(toplevel).expect("cannot resolve the repository root");
     let root = fs::canonicalize(world.root()).expect("cannot resolve the workspace");
 
     assert_eq!(
@@ -240,12 +214,12 @@ fn factory_and_unrelated_changes_are_unchanged(world: &mut FactoryWorld) {
 
     for (path, content) in &world.unrelated_staged {
         assert_eq!(
-            &staged_contents(&root, path),
+            &crate::git::staged(&root, path),
             content,
             "the staged change to {path} was lost"
         );
         assert!(
-            !in_head(&root, path),
+            !crate::git::in_head(&root, path),
             "the staged change to {path} was committed"
         );
     }
@@ -254,48 +228,9 @@ fn factory_and_unrelated_changes_are_unchanged(world: &mut FactoryWorld) {
         let on_disk = fs::read(root.join(path)).expect("cannot read the unrelated file");
         assert_eq!(&on_disk, content, "the unstaged change to {path} was lost");
         assert_ne!(
-            &staged_contents(&root, path),
+            &crate::git::staged(&root, path),
             content,
             "the unstaged change to {path} was committed"
         );
     }
-}
-
-/// Whether the last commit holds `path`.
-fn in_head(root: &std::path::Path, path: &str) -> bool {
-    Command::new("git")
-        .current_dir(root)
-        .args(["cat-file", "-e", &format!("HEAD:./{path}")])
-        .output()
-        .expect("cannot run git")
-        .status
-        .success()
-}
-
-/// What the index holds for `path`.
-fn staged_contents(root: &std::path::Path, path: &str) -> Vec<u8> {
-    let output = Command::new("git")
-        .current_dir(root)
-        .args(["show", &format!(":./{path}")])
-        .output()
-        .expect("cannot run git");
-    assert!(
-        output.status.success(),
-        "git show :{path}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
-}
-
-fn git(root: &std::path::Path, args: &[&str]) {
-    let output = Command::new("git")
-        .current_dir(root)
-        .args(args)
-        .output()
-        .expect("cannot run git");
-    assert!(
-        output.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
