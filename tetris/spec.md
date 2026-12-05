@@ -8,4 +8,4 @@ Start it with:
 
 Keep the complete game display within 24 terminal rows, including the board, score, controls, borders, and game-over messages.
 
-You may install packages if they help you render or control the terminal display.
+You may install packages if they help you render or control the terminal display. The user would like a polished look, say stones that glow. 
