@@ -14,6 +14,8 @@ mod stats;
 mod target;
 #[path = "support/agent.rs"]
 mod agent;
+#[path = "support/game.rs"]
+mod game;
 
 
 /// The agent chosen for a run when the example does not choose `pi`.
