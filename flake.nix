@@ -16,7 +16,9 @@
       forAll = f:
         builtins.listToAttrs (map (system: {
           name = system;
-          value = f nixpkgs.legacyPackages.${system};
+          value = f (import nixpkgs {
+            inherit system;
+          });
         }) systems);
     in
     {
