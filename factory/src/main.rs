@@ -12,6 +12,10 @@ struct Args {
     /// Keep going until the agent's result says the plan is complete.
     #[arg(long)]
     all: bool,
+    /// Model for the coding agent, e.g. "omlx/Qwen4-35B-A3B-oQ4e-mtp".
+    /// Defaults to pi's own default model when omitted.
+    #[arg(long)]
+    model: Option<String>,
 }
 
 fn main() -> std::io::Result<()> {
@@ -29,22 +33,22 @@ fn main() -> std::io::Result<()> {
     ensure_repo(&target)?;
 
     if args.all {
-        finish_plan(&seed, &target)?;
+        finish_plan(&seed, &target, args.model.as_deref())?;
     } else {
-        run_pass(&seed, &target)?;
+        run_pass(&seed, &target, args.model.as_deref())?;
     }
 
     Ok(())
 }
 
-fn run_pass(seed: &Path, target: &Path) -> std::io::Result<Answer> {
-    let answer = agent(seed, target)?;
+fn run_pass(seed: &Path, target: &Path, model: Option<&str>) -> std::io::Result<Answer> {
+    let answer = agent(seed, target, model)?;
     commit_pass(target)?;
     Ok(answer)
 }
 
-fn finish_plan(seed: &Path, target: &Path) -> std::io::Result<()> {
-    while run_pass(seed, target)?.tasks_remain() {}
+fn finish_plan(seed: &Path, target: &Path, model: Option<&str>) -> std::io::Result<()> {
+    while run_pass(seed, target, model)?.tasks_remain() {}
     Ok(())
 }
 
@@ -94,11 +98,15 @@ fn commit_pass(target: &Path) -> std::io::Result<()> {
 }
 
 /// One call to the coding agent, answered with text plus its result.
-fn agent(seed: &Path, target: &Path) -> std::io::Result<Answer> {
+fn agent(seed: &Path, target: &Path, model: Option<&str>) -> std::io::Result<Answer> {
     let plan = target.join(".factory/plan.md");
     let sessions = target.join(".factory/sessions");
 
-    let output = Command::new("pi")
+    let mut command = Command::new("pi");
+    if let Some(model) = model {
+        command.args(["--model", model]);
+    }
+    let output = command
         .args(["--mode", "json", "--session-dir"])
         .arg(&sessions)
         .arg(prompt(seed, &plan))
