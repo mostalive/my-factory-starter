@@ -1,12 +1,12 @@
 //! Steps for `orchestration.feature`: what a pass is and when the factory
 //! stops.
 
-use std::{fs, process::Command};
+use std::fs;
 
 use cucumber::{given, then};
 
 use crate::planning::{tasks_in, work_commits, TaskState};
-use crate::{install_pi, FactoryWorld};
+use crate::{install_agent_stub, FactoryWorld};
 
 const EVERY_TASK_DONE_PLAN: &str = "- [x] alpha\n- [x] beta";
 
@@ -19,27 +19,13 @@ fn a_plan_in_which_every_task_is_done(world: &mut FactoryWorld) {
         .expect("cannot write the session ignore rule");
 
     let target = world.target.as_ref().unwrap();
-    for args in [
-        &["init"][..],
-        &["add", "--", ".factory"],
-        &["commit", "-m", "test: start with a completed plan"],
-    ] {
-        let output = Command::new("git")
-            .current_dir(target)
-            .args(args)
-            .output()
-            .expect("cannot run git");
-        assert!(
-            output.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
+    crate::git::init(target);
+    crate::git::commit_all(target, "test: start with a completed plan");
 }
 
 #[given("the agent answers in prose, with no result")]
 fn the_agent_answers_in_prose(world: &mut FactoryWorld) {
-    install_pi(world, include_str!("../fixtures/pi-no-result.sh"));
+    install_agent_stub(world, include_str!("../fixtures/pi-no-result.sh"));
 }
 
 #[then("it reports that it could not read the agent's result")]

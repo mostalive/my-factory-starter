@@ -12,8 +12,11 @@ struct Args {
     /// Keep going until the agent's result says the plan is complete.
     #[arg(long)]
     all: bool,
-    /// Model for the coding agent, e.g. "omlx/Qwen4-35B-A3B-oQ4e-mtp".
-    /// Defaults to pi's own default model when omitted.
+    /// The coding agent to run.
+    #[arg(long, default_value = "pi")]
+    agent: String,
+    /// The model to ask the agent for, e.g. "omlx/Qwen4-35B-A3B-oQ4e-mtp".
+    /// Defaults to the agent's own default model when omitted.
     #[arg(long)]
     model: Option<String>,
 }
@@ -29,31 +32,42 @@ fn main() -> std::io::Result<()> {
     let seed = std::path::absolute(&args.seed)?;
     let target = std::path::absolute(&args.target)?;
 
-    prepare_run_state(&target)?;
+    ignore_run_state(&target)?;
     ensure_repo(&target)?;
 
+    let model = args.model.as_deref();
     if args.all {
-        finish_plan(&seed, &target, args.model.as_deref())?;
+        run_until_complete(&seed, &target, &args.agent, model)?;
     } else {
-        run_pass(&seed, &target, args.model.as_deref())?;
+        run_pass(&seed, &target, &args.agent, model)?;
     }
 
     Ok(())
 }
 
-fn run_pass(seed: &Path, target: &Path, model: Option<&str>) -> std::io::Result<Answer> {
-    let answer = agent(seed, target, model)?;
+fn run_pass(
+    seed: &Path,
+    target: &Path,
+    agent_name: &str,
+    model: Option<&str>,
+) -> std::io::Result<Answer> {
+    let answer = call_agent(seed, target, agent_name, model)?;
     commit_pass(target)?;
     Ok(answer)
 }
 
-fn finish_plan(seed: &Path, target: &Path, model: Option<&str>) -> std::io::Result<()> {
-    while run_pass(seed, target, model)?.tasks_remain() {}
+fn run_until_complete(
+    seed: &Path,
+    target: &Path,
+    agent_name: &str,
+    model: Option<&str>,
+) -> std::io::Result<()> {
+    while !run_pass(seed, target, agent_name, model)?.complete() {}
     Ok(())
 }
 
 /// Keeps the target's run state out of its commits.
-fn prepare_run_state(target: &Path) -> std::io::Result<()> {
+fn ignore_run_state(target: &Path) -> std::io::Result<()> {
     let run_state = target.join(".factory");
     fs::create_dir_all(&run_state)?;
 
@@ -67,53 +81,91 @@ fn prepare_run_state(target: &Path) -> std::io::Result<()> {
 /// Uses the Git repository containing the target, initializing one in the
 /// target only when no repository contains it.
 fn ensure_repo(target: &Path) -> std::io::Result<()> {
-    if git(target, &["rev-parse", "--git-dir"])?.status.success() {
+    if repository_exists(target)? {
         return Ok(());
     }
-
-    let init = git(target, &["init"])?;
-    if !init.status.success() {
-        return Err(failure("git init", target, &init));
-    }
-    Ok(())
+    init_repository(target)
 }
 
 /// Commits what the pass changed in the target, if anything.
 fn commit_pass(target: &Path) -> std::io::Result<()> {
-    let added = git(target, &["add", "-A", "--", "."])?;
-    if !added.status.success() {
-        return Err(failure("git add", target, &added));
-    }
+    stage_target(target)?;
 
-    // Nothing to do when the pass changed nothing.
-    if git(target, &["diff", "--cached", "--quiet"])?.status.success() {
+    // Nothing to do when the pass changed nothing in the target.
+    if !target_changed(target)? {
         return Ok(());
     }
 
-    let commit = git(target, &["commit", "-m", "factory: one pass"])?;
-    if !commit.status.success() {
-        return Err(failure("git commit", target, &commit));
+    commit_target(target)
+}
+
+/// Whether a repository already contains the target.
+fn repository_exists(target: &Path) -> std::io::Result<bool> {
+    Ok(git(target, &["rev-parse", "--git-dir"])?.status.success())
+}
+
+fn init_repository(target: &Path) -> std::io::Result<()> {
+    must_run("git init", target, &["init"])
+}
+
+/// Stages the target's changes, leaving anything outside it alone.
+fn stage_target(target: &Path) -> std::io::Result<()> {
+    must_run("git add", target, &["add", "-A", "--", "."])
+}
+
+/// Whether the target has staged changes since the last commit. The pathspec
+/// keeps unrelated staged changes out of the answer.
+fn target_changed(target: &Path) -> std::io::Result<bool> {
+    Ok(!git(target, &["diff", "--cached", "--quiet", "--", "."])?
+        .status
+        .success())
+}
+
+/// Commits only the target's paths, leaving anything else that was staged
+/// alone.
+fn commit_target(target: &Path) -> std::io::Result<()> {
+    must_run(
+        "git commit",
+        target,
+        &["commit", "-m", "factory: one pass", "--", "."],
+    )
+}
+
+/// Runs a Git command that must succeed.
+fn must_run(what: &str, target: &Path, args: &[&str]) -> std::io::Result<()> {
+    let output = git(target, args)?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(failure(what, target, &output))
     }
-    Ok(())
 }
 
 /// One call to the coding agent, answered with text plus its result.
-fn agent(seed: &Path, target: &Path, model: Option<&str>) -> std::io::Result<Answer> {
+fn call_agent(
+    seed: &Path,
+    target: &Path,
+    agent_name: &str,
+    model: Option<&str>,
+) -> std::io::Result<Answer> {
     let plan = target.join(".factory/plan.md");
     let sessions = target.join(".factory/sessions");
 
-    let mut command = Command::new("pi");
+    let mut command = Command::new(agent_name);
+    command.args(["--mode", "json", "--session-dir"]).arg(&sessions);
     if let Some(model) = model {
         command.args(["--model", model]);
     }
+
     let output = command
-        .args(["--mode", "json", "--session-dir"])
-        .arg(&sessions)
         .arg(prompt(seed, &plan))
         .current_dir(target)
-        .output()?;
+        .output()
+        .map_err(|error| {
+            std::io::Error::other(format!("could not run the agent {agent_name}: {error}"))
+        })?;
 
-    Answer::from_events(&output.stdout)
+    Answer::from_agent_events(&output.stdout)
 }
 
 fn prompt(seed: &Path, plan: &Path) -> String {
@@ -138,14 +190,14 @@ struct Answer {
 }
 
 impl Answer {
-    /// Whether the agent's answer says the plan still has work in it.
-    fn tasks_remain(&self) -> bool {
-        !self.complete
+    /// Whether the agent's answer says the plan is complete.
+    fn complete(&self) -> bool {
+        self.complete
     }
 
     /// The answer is the final assistant message in the event stream; its
     /// result is the last line that parses as JSON.
-    fn from_events(stdout: &[u8]) -> std::io::Result<Self> {
+    fn from_agent_events(stdout: &[u8]) -> std::io::Result<Self> {
         let mut answer = String::new();
 
         for line in stdout.split(|byte| *byte == b'\n') {

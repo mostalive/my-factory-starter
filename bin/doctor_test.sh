@@ -30,7 +30,7 @@ run_doctor() {
   env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u XAI_API_KEY -u OPENROUTER_API_KEY \
     PATH="$fake_bin:$PATH" HOME="$fake_home" NO_COLOR=1 \
     PI_AUTH_RESULT="${PI_AUTH_RESULT-fail}" OPENAI_API_KEY="${DOCTOR_TEST_OPENAI_KEY-}" \
-    /bin/bash "$repo_root/bin/doctor" "$@"
+    bash "$repo_root/bin/doctor" "$@"
 }
 
 if run_doctor --agent nope >/dev/null 2>&1; then

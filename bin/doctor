@@ -172,8 +172,7 @@ NODE
 
 check_claude() {
   if ! command -v claude >/dev/null 2>&1; then
-    fail 'Claude Code is not on PATH (rebuild the Dev Container).'
-    agents_installed=0
+    warn 'Claude Code is not on PATH; it is optional — coach with whatever agent you prefer.'
     return
   fi
   pass "Claude Code: $(claude --version 2>/dev/null | { IFS= read -r line || true; printf '%s' "${line-unknown version}"; })"

@@ -326,6 +326,24 @@ in your shell's startup file). You're ready when `bin/doctor` reports
 [step 3](#3-start-your-coding-agent), starting your agent (`pi`,
 `claude` or `codex`) at the repository root.
 
+### Nix
+
+If you use Nix, this repository pins its development tools in a flake.
+Entering the shell gives you everything `bin/doctor` checks for except
+the agents' own sign-ins:
+
+```sh
+git clone https://github.com/<you>/my-factory-starter.git
+cd my-factory-starter
+nix develop                 # or: direnv allow, with nix-direnv
+nix develop -c bin/doctor   # agent sign-ins still need setting up
+```
+
+The shell provides `cargo` (via rustup, stable), `node`, `npm` and `git`,
+so `make test`, `bin/factory` and the Tetris target all run unchanged.
+Run one command without entering the shell with `nix develop -c <command>`,
+for example `nix develop -c make test`.
+
 ## Reference
 
 ### Where things live
